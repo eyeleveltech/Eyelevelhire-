@@ -16,6 +16,22 @@ What runs:
 
 ## 1. One-time setup
 
+**Quick way.** Add the DNS `A` record for `hire.theeyelevelstudio.com` pointing at the server first. Then, logged in as
+the normal user that runs PM2 (not root):
+
+```bash
+sudo mkdir -p /var/www/eyelevel-hiring && sudo chown "$USER" /var/www/eyelevel-hiring
+git clone -b platform-v2 https://github.com/eyeleveltech/eyelevel-interviews.git /var/www/eyelevel-hiring
+cd /var/www/eyelevel-hiring && bash deploy/install.sh
+```
+
+The script does everything below: Node/pnpm/PM2 if missing, packages, admin build, `.env` with a new `MASTER_KEY`,
+PostgreSQL, the CV folder, starting PM2, the owner account, Apache, the HTTPS certificate and the nightly backup.
+It asks for the owner's email and (optionally) the Google client ID/secret. Safe to run again.
+If DNS was not ready, run it again once it is, to get the certificate.
+
+**By hand**, the same steps:
+
 ```bash
 # Node 22 LTS (skip if `node -v` already shows v22.x or newer) and pnpm
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
@@ -24,7 +40,7 @@ sudo npm install -g pm2      # already there if the old app runs on PM2
 
 # The code (a new folder; the old app keeps running from its own folder until the cutover)
 sudo mkdir -p /var/www/eyelevel-hiring && sudo chown "$USER" /var/www/eyelevel-hiring
-git clone <repository-url> /var/www/eyelevel-hiring
+git clone https://github.com/eyeleveltech/eyelevel-interviews.git /var/www/eyelevel-hiring
 cd /var/www/eyelevel-hiring
 git checkout platform-v2      # or main, once it is merged
 pnpm install --frozen-lockfile
