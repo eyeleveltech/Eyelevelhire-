@@ -18,6 +18,28 @@ export function screeningDeadline(c: AppContext): Date {
   return new Date(c.app.stageChangedAt.getTime() + c.settings.automation.linkValidDays * 86_400_000);
 }
 
+const NO_BRIEF = 'No further details about this role are available. For any question about the role, say the HR team will answer it at the interview.';
+
+/**
+ * The job description as plain text for Tara ({{role_brief}}), so she can answer the candidate's questions about the
+ * role. Markdown is removed (it is spoken, not shown) and the text is kept short enough for a voice prompt.
+ */
+export function roleBrief(description: string, mustHaves: string): string {
+  const plain = description
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s*/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '- ')
+    .replace(/[*_`>|]/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const text = [plain, mustHaves.trim() ? `Must have: ${mustHaves.trim()}` : ''].filter(Boolean).join('\n');
+  if (!text) return NO_BRIEF;
+  return text.length > 1500 ? `${text.slice(0, 1500).replace(/\s+\S*$/, '')} ...` : text;
+}
+
 export type StartResult =
   | { ok: true; signedUrl: string; vars: Record<string, string> }
   | { ok: false; msg?: string; expired?: boolean; done?: boolean };
@@ -51,6 +73,7 @@ export async function startScreening(deps: Deps, orgId: string, applicationId: s
       applied_date: localDate(c.app.receivedAt, c.settings.company.timezone),
       exp_hint: exp ? `Your application mentions about ${exp} years. Can you confirm that?` : 'Do you have any work or internship experience in this area?',
       role_question: c.position?.screeningQuestion || c.settings.screening.defaultQuestion,
+      role_brief: roleBrief(c.position?.description ?? '', c.position?.mustHaves ?? ''),
       booking_code: s!.id,
     },
   };

@@ -153,7 +153,7 @@ describe('candidate journey', () => {
   it('the conversation with Tara: consent, start, result', async () => {
     expect((await post(`/v1/c/${token}/screening/start`, { consent: false })).ok).toBe(false);
     const start = await post(`/v1/c/${token}/screening/start`, { consent: true });
-    expect(start).toMatchObject({ ok: true, signedUrl: 'wss://example.test/signed', vars: { first_name: 'Priya', role: 'Graphic Designer' } });
+    expect(start).toMatchObject({ ok: true, signedUrl: 'wss://example.test/signed', vars: { first_name: 'Priya', role: 'Graphic Designer', role_brief: 'Must have: a portfolio link' } });
     world.voice.conversations.set('conv_priya_0001', {
       id: 'conv_priya_0001',
       agentId: 'agent-test',

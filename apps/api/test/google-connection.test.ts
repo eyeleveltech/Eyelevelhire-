@@ -52,3 +52,12 @@ describe('Google connection', () => {
     expect(c.searchQuery).toBe(DEFAULT_GMAIL_QUERY);
   });
 });
+
+describe('Tara role brief', () => {
+  it('turns the job description into short plain text', async () => {
+    const { roleBrief } = await import('@eyelevel/services');
+    expect(roleBrief('## About\n**Edit reels** for [clients](https://x.y)\n* Premiere', 'a showreel')).toBe('About\nEdit reels for clients\n- Premiere\nMust have: a showreel');
+    expect(roleBrief('', '')).toMatch(/No further details/);
+    expect(roleBrief('word '.repeat(600), '').length).toBeLessThanOrEqual(1504);
+  });
+});
