@@ -21,7 +21,7 @@ the normal user that runs PM2 (not root):
 
 ```bash
 sudo mkdir -p /var/www/eyelevel-hiring && sudo chown "$USER" /var/www/eyelevel-hiring
-git clone -b platform-v2 https://github.com/eyeleveltech/eyelevel-interviews.git /var/www/eyelevel-hiring
+git clone https://github.com/eyeleveltech/Eyelevelhire-.git /var/www/eyelevel-hiring
 cd /var/www/eyelevel-hiring && bash deploy/install.sh
 ```
 
@@ -40,9 +40,8 @@ sudo npm install -g pm2      # already there if the old app runs on PM2
 
 # The code (a new folder; the old app keeps running from its own folder until the cutover)
 sudo mkdir -p /var/www/eyelevel-hiring && sudo chown "$USER" /var/www/eyelevel-hiring
-git clone https://github.com/eyeleveltech/eyelevel-interviews.git /var/www/eyelevel-hiring
+git clone https://github.com/eyeleveltech/Eyelevelhire-.git /var/www/eyelevel-hiring
 cd /var/www/eyelevel-hiring
-git checkout platform-v2      # or main, once it is merged
 pnpm install --frozen-lockfile
 
 # Database

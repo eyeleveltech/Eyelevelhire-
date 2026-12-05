@@ -2,7 +2,7 @@
 # One-time setup of EyeLevel Hire on the Ubuntu VPS (next to the old interview app, which is not touched).
 #
 #   sudo mkdir -p /var/www/eyelevel-hiring && sudo chown "$USER" /var/www/eyelevel-hiring
-#   git clone -b platform-v2 https://github.com/eyeleveltech/eyelevel-interviews.git /var/www/eyelevel-hiring
+#   git clone https://github.com/eyeleveltech/Eyelevelhire-.git /var/www/eyelevel-hiring
 #   cd /var/www/eyelevel-hiring && bash deploy/install.sh
 #
 # Run it as the normal login user that runs PM2 (not as root); it asks for sudo when needed.
