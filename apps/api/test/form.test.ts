@@ -174,4 +174,14 @@ describe('website apply form', () => {
     const [s] = await database.db.select().from(skippedMessages).where(eq(skippedMessages.externalRef, 'n8n-1'));
     expect(s!.reason).toMatch(/website form/);
   });
+
+  it('does not add the direct forward when the email version was read first', async () => {
+    world.ai.respond = () => ({ name: 'Lakshmi Iyer', email: 'lakshmi@example.com', phone: '9000011111', role_applied: 'Video Editor', fit_score: 6, is_application: true });
+    world.inbox.add({ id: 'n8n-2', from: 'EyeLevel <tmmnotifyacc@gmail.com>', subject: 'New Application: Video Editor', date: new Date(now.getTime() + 120_000), text: 'Name: Lakshmi Iyer\nEmail: lakshmi@example.com', attachments: [] });
+    expect((await runIntake(deps, orgId)).added).toBe(1);
+    const before = (await database.db.select().from(applications).where(eq(applications.orgId, orgId))).length;
+    const res = await send(form({ firstName: 'Lakshmi', lastName: 'Iyer', email: 'Lakshmi@example.com' }), { origin: null, secret: 'n8n-shared-secret-123', ip: '10.0.0.30' });
+    expect(res.json()).toEqual({ ok: true });
+    expect((await database.db.select().from(applications).where(eq(applications.orgId, orgId))).length).toBe(before);
+  });
 });

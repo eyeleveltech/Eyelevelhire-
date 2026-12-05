@@ -3,8 +3,9 @@
 // created at once from the typed fields, so names and phone numbers are exact; the worker then scores it with AI
 // from those details and the CV text (application.created -> scoreApplication), like an application added by hand.
 import { createHash } from 'node:crypto';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { documents, notes, type ExtractedProfile } from '@eyelevel/db';
+import { applications, candidates, documents, notes, type ExtractedProfile } from '@eyelevel/db';
 import { createApplicationTx } from './applications.ts';
 import { systemActor } from './context.ts';
 import { cvText, READABLE_CV } from './cvtext.ts';
@@ -115,6 +116,27 @@ export async function receiveWebsiteApplication(deps: Deps, orgId: string, p: We
   const fileSha = resume ? createHash('sha256').update(resume.data).digest('hex') : '';
   const fingerprint = createHash('sha256').update([p.email.toLowerCase(), p.phone.replace(/\D/g, ''), position.toLowerCase(), fileSha].join('|')).digest('hex');
   const externalRef = `form:${fingerprint.slice(0, 40)}`;
+
+  // The same application already came in through the inbox (n8n's notification email was read before n8n's direct
+  // forward arrived): keep the one we have instead of adding a second.
+  if (p.email) {
+    const since = new Date(deps.now().getTime() - 86_400_000);
+    const [viaEmail] = await db
+      .select({ id: applications.id })
+      .from(applications)
+      .innerJoin(candidates, eq(candidates.id, applications.candidateId))
+      .where(
+        and(
+          eq(applications.orgId, orgId),
+          eq(applications.source, 'website_form'),
+          gte(applications.receivedAt, since),
+          sql`lower(${candidates.email}) = ${p.email.toLowerCase()}`,
+          sql`${applications.externalRef} not like 'form:%'`,
+        ),
+      )
+      .limit(1);
+    if (viaEmail) return { id: null, duplicate: true };
+  }
 
   // the CV is stored before the transaction (named by content, so a retry writes the same file)
   let doc: { filename: string; mimeType: string; sizeBytes: number; storageKey: string; sha256: string; extractedText: string } | null = null;
