@@ -1,25 +1,48 @@
 #!/usr/bin/env bash
 # One-time setup of EyeLevel Hire on the Ubuntu VPS (next to the old interview app, which is not touched).
 #
-#   sudo mkdir -p /var/www/eyelevel-hiring && sudo chown "$USER" /var/www/eyelevel-hiring
+#   sudo mkdir -p /var/www/eyelevel-hiring && sudo chown "$ME" /var/www/eyelevel-hiring
 #   git clone https://github.com/eyeleveltech/Eyelevelhire-.git /var/www/eyelevel-hiring
 #   cd /var/www/eyelevel-hiring && bash deploy/install.sh
 #
-# Run it as the normal login user that runs PM2 (not as root); it asks for sudo when needed.
+# Run it as the user whose PM2 runs the other apps (root on the EyeLevel VPS).
 # Safe to run again: every step checks what is already done. Emails to candidates stay OFF.
+#
+# Shared server: it uses only its own names and never changes another app:
+#   port 4310 (stops if taken), database/user "eyelevel_hire" (stops if it exists), Apache site
+#   hire-eyelevel.conf (a new file, nothing else edited), /var/lib/eyelevel-hire, /var/backups/eyelevel-hire,
+#   PM2 apps eyelevel-api + eyelevel-worker. Node and PostgreSQL are used as installed, not upgraded.
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-hire.theeyelevelstudio.com}"
-PORT=4000
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+ME="$(id -un)"
+SITE=hire-eyelevel
+STORAGE_DEFAULT=/var/lib/eyelevel-hire/files
+BACKUPS=/var/backups/eyelevel-hire
 
 step() { printf '\n\033[1;34m== %s\033[0m\n' "$*"; }
 ok()   { printf '\033[32m   ok:\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m   note:\033[0m %s\n' "$*"; }
 die()  { printf '\033[31m   stop:\033[0m %s\n' "$*"; exit 1; }
+getenv() { [ -f .env ] && grep -E "^$1=" .env | head -1 | cut -d= -f2- || true; }
 
-[ "$(id -u)" -eq 0 ] && die "run this as your normal user (the one that runs pm2), not root/sudo."
+# --- 0. Checks before changing anything -----------------------------------------------------------
+step "Checking the server (nothing is changed yet)"
+PORT="$(getenv PORT)"; [ -n "$PORT" ] && [ "$PORT" != 4000 ] || PORT="${HIRE_PORT:-4310}"
+ours=0; pm2 describe eyelevel-api >/dev/null 2>&1 && ours=1
+if [ "$ours" -eq 0 ] && ss -ltn "( sport = :$PORT )" | grep -q LISTEN; then
+  die "port $PORT is already used by another program. Run again with a free port, e.g.: HIRE_PORT=4320 bash deploy/install.sh"
+fi
+ok "port $PORT is free for EyeLevel Hire"
+if pm2 jlist 2>/dev/null | grep -q '"name":"eyelevel-worker"' && [ "$ours" -eq 0 ]; then
+  die "a PM2 app called eyelevel-worker exists but eyelevel-api does not; check 'pm2 list' first."
+fi
+if [ -f "/etc/apache2/sites-available/$SITE.conf" ] && ! grep -q "$DOMAIN" "/etc/apache2/sites-available/$SITE.conf"; then
+  die "/etc/apache2/sites-available/$SITE.conf exists and is for another site."
+fi
+ok "PM2 names and Apache site name are free (or already ours)"
 
 # --- 1. Node and pnpm ---------------------------------------------------------------------------
 step "Node.js and pnpm"
@@ -68,8 +91,6 @@ setenv() { # setenv KEY VALUE: replace or add a line in .env
     printf '%s=%s\n' "$k" "$v" >> .env
   fi
 }
-getenv() { grep -E "^$1=" .env | head -1 | cut -d= -f2- || true; }
-
 if [ -z "$(getenv MASTER_KEY)" ]; then
   setenv MASTER_KEY "$(openssl rand -base64 32)"
   warn "a new MASTER_KEY was made. Save a copy in a password manager now:  grep MASTER_KEY $ROOT/.env"
@@ -80,16 +101,18 @@ setenv HOST 127.0.0.1
 
 if [ -z "$(getenv DATABASE_URL)" ] || grep -q "PASSWORD@" <<<"$(getenv DATABASE_URL)"; then
   step "PostgreSQL"
-  url="$(sudo bash deploy/setup-postgres.sh | grep '^DATABASE_URL=' | cut -d= -f2-)"
+  out="$(sudo bash deploy/setup-postgres.sh)" || die "database step stopped (see the message above); no database was changed"
+  url="$(printf '%s
+' "$out" | grep '^DATABASE_URL=' | cut -d= -f2-)"
   [ -n "$url" ] || die "could not create the database (see the messages above)"
   setenv DATABASE_URL "$url"
-  ok "database 'eyelevel' ready"
+  ok "database 'eyelevel_hire' ready (its own user and database)"
 else
   ok "database already set in .env"
 fi
 
-STORAGE="$(getenv STORAGE_DIR)"; STORAGE="${STORAGE:-/var/lib/eyelevel/files}"
-sudo mkdir -p "$STORAGE" && sudo chown "$USER" "$STORAGE"
+STORAGE="$(getenv STORAGE_DIR)"; if [ -z "$STORAGE" ] || [ "$STORAGE" = /var/lib/eyelevel/files ]; then STORAGE="$STORAGE_DEFAULT"; setenv STORAGE_DIR "$STORAGE"; fi
+sudo mkdir -p "$STORAGE" && sudo chown "$ME" "$STORAGE"
 ok "CV folder $STORAGE"
 
 if [ -z "$(getenv GOOGLE_CLIENT_ID)" ]; then
@@ -138,12 +161,17 @@ fi
 
 # --- 6. Apache and HTTPS ------------------------------------------------------------------------
 step "Web address https://$DOMAIN"
-if [ ! -f /etc/apache2/sites-available/hire.conf ]; then
-  sed "s/hire.theeyelevelstudio.com/$DOMAIN/g" deploy/apache-hire.conf | sudo tee /etc/apache2/sites-available/hire.conf >/dev/null
+if [ ! -f "/etc/apache2/sites-available/$SITE.conf" ]; then
+  sed -e "s/hire.theeyelevelstudio.com/$DOMAIN/g" -e "s/127.0.0.1:4310/127.0.0.1:$PORT/g" deploy/apache-hire.conf     | sudo tee "/etc/apache2/sites-available/$SITE.conf" >/dev/null
 fi
 sudo a2enmod proxy proxy_http headers >/dev/null
-sudo a2ensite hire >/dev/null
-sudo apache2ctl configtest
+sudo a2ensite "$SITE" >/dev/null
+# Check the whole Apache config before reloading; if anything is wrong, take our site out again and stop,
+# so the other websites keep running exactly as before.
+if ! sudo apache2ctl configtest; then
+  sudo a2dissite "$SITE" >/dev/null
+  die "Apache config test failed; EyeLevel Hire's site was disabled again and Apache was not reloaded."
+fi
 sudo systemctl reload apache2
 ok "Apache forwards $DOMAIN to port $PORT"
 
@@ -161,9 +189,9 @@ fi
 
 # --- 7. Nightly backup --------------------------------------------------------------------------
 step "Nightly backup"
-sudo mkdir -p /var/backups/eyelevel && sudo chown "$USER" /var/backups/eyelevel && chmod 700 /var/backups/eyelevel
-bash deploy/backup.sh || die "the test backup failed (see above)"
-line="30 2 * * * /bin/bash $ROOT/deploy/backup.sh >> \$HOME/eyelevel-backup.log 2>&1"
+sudo mkdir -p "$BACKUPS" && sudo chown "$ME" "$BACKUPS" && chmod 700 "$BACKUPS"
+BACKUP_DIR="$BACKUPS" bash deploy/backup.sh || die "the test backup failed (see above)"
+line="30 2 * * * BACKUP_DIR=$BACKUPS /bin/bash $ROOT/deploy/backup.sh >> \$HOME/eyelevel-backup.log 2>&1"
 if crontab -l 2>/dev/null | grep -qF "deploy/backup.sh"; then
   ok "already scheduled"
 else

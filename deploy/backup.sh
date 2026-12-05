@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Nightly backup: the database (pg_dump) and the CV files. Keeps 14 days. Install with crontab -e:
 #   30 2 * * * /bin/bash /var/www/eyelevel-hiring/deploy/backup.sh >> /var/log/eyelevel-backup.log 2>&1
-# Copy /var/backups/eyelevel somewhere off the server as well (another machine, cloud storage).
+# Copy /var/backups/eyelevel-hire somewhere off the server as well (another machine, cloud storage).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DEST="${BACKUP_DIR:-/var/backups/eyelevel}"
+DEST="${BACKUP_DIR:-/var/backups/eyelevel-hire}"
 mkdir -p "$DEST"
 DB_URL="$(grep -E '^DATABASE_URL=' "$ROOT/.env" | cut -d= -f2-)"
 FILES="$(grep -E '^STORAGE_DIR=' "$ROOT/.env" | cut -d= -f2-)"

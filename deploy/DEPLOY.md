@@ -11,13 +11,13 @@ What runs:
 | PostgreSQL | All data: candidates, applications, AI scores, bookings, emails sent, settings, audit log, the task queue |
 | `eyelevel-api` (PM2) | The admin panel (`/admin`), the candidate page (`/c/<link>`), the API (`/v1`). Runs database migrations at start. |
 | `eyelevel-worker` (PM2) | Everything in the background: reading the inbox, AI scoring, all emails, reminders, calendar invites |
-| Apache | HTTPS, forwards `hire.theeyelevelstudio.com` to port 4000 |
-| `/var/lib/eyelevel/files` | CVs (back it up together with the database) |
+| Apache | HTTPS, forwards `hire.theeyelevelstudio.com` to port 4310 (4000 is taken on the VPS) |
+| `/var/lib/eyelevel-hire/files` | CVs (back it up together with the database) |
 
 ## 1. One-time setup
 
 **Quick way.** Add the DNS `A` record for `hire.theeyelevelstudio.com` pointing at the server first. Then, logged in as
-the normal user that runs PM2 (not root):
+the user whose PM2 runs the other apps (root on the EyeLevel VPS):
 
 ```bash
 sudo mkdir -p /var/www/eyelevel-hiring && sudo chown "$USER" /var/www/eyelevel-hiring
@@ -50,7 +50,7 @@ sudo bash deploy/setup-postgres.sh          # prints DATABASE_URL=... once
 # Settings file
 cp deploy/env.production.example .env && chmod 600 .env
 nano .env    # paste DATABASE_URL, set MASTER_KEY (openssl rand -base64 32), GOOGLE_CLIENT_ID / SECRET (step 2)
-sudo mkdir -p /var/lib/eyelevel/files && sudo chown "$USER" /var/lib/eyelevel/files
+sudo mkdir -p /var/lib/eyelevel-hire/files && sudo chown "$USER" /var/lib/eyelevel-hire/files
 
 # Admin panel
 pnpm --filter @eyelevel/admin build
@@ -61,11 +61,11 @@ pnpm seed --owner-email akmal@eyelevelstudio.in --owner-name "Akmal Billekar" --
 
 # Start
 pm2 start deploy/ecosystem.config.cjs && pm2 save
-curl -s http://127.0.0.1:4000/healthz      # {"ok":true}
+curl -s http://127.0.0.1:4310/healthz      # {"ok":true}
 
 # Web address
-sudo cp deploy/apache-hire.conf /etc/apache2/sites-available/hire.conf
-sudo a2enmod proxy proxy_http headers && sudo a2ensite hire && sudo systemctl reload apache2
+sudo cp deploy/apache-hire.conf /etc/apache2/sites-available/hire-eyelevel.conf
+sudo a2enmod proxy proxy_http headers && sudo a2ensite hire-eyelevel && sudo systemctl reload apache2
 sudo certbot --apache -d hire.theeyelevelstudio.com
 ```
 
@@ -81,7 +81,7 @@ crontab -e
 30 2 * * * /bin/bash /var/www/eyelevel-hiring/deploy/backup.sh >> /var/log/eyelevel-backup.log 2>&1
 ```
 
-Copy `/var/backups/eyelevel` off the server regularly. Restore: `pg_restore --clean --no-owner -d "$DATABASE_URL" db_<date>.dump`
+Copy `/var/backups/eyelevel-hire` off the server regularly. Restore: `pg_restore --clean --no-owner -d "$DATABASE_URL" db_<date>.dump`
 and unpack `files_<date>.tar.gz` into the `STORAGE_DIR`.
 
 ## 2. Google (Gmail + Calendar)
