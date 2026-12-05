@@ -1,7 +1,11 @@
 # Putting EyeLevel Hire on the VPS
 
 This guide is for whoever runs the server (the same Ubuntu VPS with Apache that runs the website and the old interview app).
-The new platform runs **next to** the old app, on its own address (`hire.theeyelevelstudio.com`), until the cutover day.
+**Address (since 2026-12-05): `https://interview.theeyelevelstudio.com`.** The new platform first went up on `hire.theeyelevelstudio.com`
+(that name now redirects) and then took over the old app's address. The old app still answers its own links (`/?c=<code>`, `/api/...`) on the
+same domain until its last candidate is through: see `deploy/apache-interview-shared.conf`. The new `.env` has
+`APP_URL=https://interview.theeyelevelstudio.com`; after changing `.env` always restart with
+`pm2 restart deploy/ecosystem.config.cjs --update-env` (restarting by app name does not re-read `.env`).
 Nothing from the Google Sheet is moved: the new system starts empty and reads new applications from the inbox.
 
 What runs:
@@ -93,7 +97,7 @@ The platform reads the hiring inbox, sends email as it, and keeps the interview 
 3. **OAuth consent screen**: user type **Internal** (the hiring mailbox is on the company's Google Workspace).
    Internal apps need no Google review and their sign-in does not expire after 7 days.
 4. **Credentials → Create credentials → OAuth client ID → Web application**.
-   Authorised redirect URI: `https://hire.theeyelevelstudio.com/v1/integrations/google/callback`
+   Authorised redirect URI: `https://interview.theeyelevelstudio.com/v1/integrations/google/callback`
 5. Put the client ID and secret in `.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), then
    `pm2 restart deploy/ecosystem.config.cjs --update-env`.
 
@@ -101,15 +105,15 @@ The rest is done in the admin panel.
 
 ## 3. Connect everything in the admin panel
 
-Log in at `https://hire.theeyelevelstudio.com/admin` with the owner account and change the password. Then:
+Log in at `https://interview.theeyelevelstudio.com/admin` with the owner account and change the password. Then:
 
 1. **Settings → Integrations → Google → Connect**, and sign in **as the hiring mailbox** (hr@eyelevelstudio.in).
    Check the Gmail search and set **Read applications from** to the cutover date (see section 5).
 2. **Anthropic**: paste the API key (console.anthropic.com → API keys). Press **Test**.
 3. **ElevenLabs**: paste the API key and Tara's agent ID (the same agent the old app uses). Press **Test**.
-   Then in ElevenLabs → Agents → Settings → **Post-call webhook**: URL `https://hire.theeyelevelstudio.com/v1/hooks/elevenlabs`,
+   Then in ElevenLabs → Agents → Settings → **Post-call webhook**: URL `https://interview.theeyelevelstudio.com/v1/hooks/elevenlabs`,
    turn on HMAC authentication, copy the secret into **Webhook secret** here and save.
-   If the agent has an allow-list of websites, add `hire.theeyelevelstudio.com`.
+   If the agent has an allow-list of websites, it must include `interview.theeyelevelstudio.com`.
 4. **Settings → Company, Interview slots, AI, Tara, Routing rules**: check the values (they start as the old app's).
 5. **Team**: add the recruiters with their phone numbers (shown to candidates) and tick "copy me on interview emails" for whoever should be copied.
 6. **Jobs**: check each job's owner, must-haves, cutoff and screening question.

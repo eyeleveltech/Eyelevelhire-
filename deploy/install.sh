@@ -95,7 +95,13 @@ if [ -z "$(getenv MASTER_KEY)" ]; then
   setenv MASTER_KEY "$(openssl rand -base64 32)"
   warn "a new MASTER_KEY was made. Save a copy in a password manager now:  grep MASTER_KEY $ROOT/.env"
 fi
-setenv APP_URL "https://$DOMAIN"
+# Keep an address that is already set (on the VPS the app moved to interview.theeyelevelstudio.com).
+cur="$(getenv APP_URL)"
+if [ -z "$cur" ] || [ "$cur" = "https://hire.theeyelevelstudio.com" -a "$DOMAIN" != hire.theeyelevelstudio.com ]; then
+  setenv APP_URL "https://$DOMAIN"
+elif [ "$cur" != "https://$DOMAIN" ]; then
+  warn "keeping APP_URL=$cur (the app's public address); the $DOMAIN steps below only manage that extra name"
+fi
 setenv PORT "$PORT"
 setenv HOST 127.0.0.1
 
