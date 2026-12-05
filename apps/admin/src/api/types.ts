@@ -92,6 +92,8 @@ export interface ExtractedProfile {
   expectedCtc?: string;
   noticePeriod?: string;
   portfolioLinks?: string;
+  experience?: string;
+  education?: string;
   [k: string]: unknown;
 }
 

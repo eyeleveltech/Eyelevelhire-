@@ -184,6 +184,9 @@ export interface ExtractedProfile {
   expectedCtc?: string;
   noticePeriod?: string;
   portfolioLinks?: string;
+  /** From the website form: every job and qualification the candidate listed. */
+  experience?: string;
+  education?: string;
 }
 
 export interface SaidProfile {

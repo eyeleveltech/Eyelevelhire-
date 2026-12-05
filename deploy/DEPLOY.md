@@ -169,3 +169,22 @@ migration ran, restore the backup.
 - **Dashboard → health** shows: emails on/off, the Google connection (and when it needs reconnecting), failed emails and tasks.
 - **Activity → Failed tasks → Retry** after fixing the cause (for example after reconnecting Google).
 - Admins get an email when the AI is out of credit or over the monthly budget.
+
+## 8. The website's apply form
+
+The apply page on theeyelevelstudio.com (repository `modern-eyelevel`, `src/pages/Apply.tsx`) can post straight to
+EyeLevel Hire instead of the n8n webhook: set
+
+```ts
+const JOB_APPLY_WEBHOOK_URL = "https://interview.theeyelevelstudio.com/v1/hooks/apply";
+```
+
+and redeploy the website. The form's data (`payload` JSON + `resume` file) is accepted as it is: the candidate appears
+at once with the exact typed details, the CV is stored, the full form is kept as a note, and the worker scores it with AI.
+
+- Allowed senders: the origins in `FORM_ORIGINS` (default `https://theeyelevelstudio.com,https://www.theeyelevelstudio.com`).
+  A server without a browser Origin (for example n8n forwarding the form) must send the header `X-Form-Secret: <FORM_SECRET>`.
+- Limits: 5 submissions per 10 minutes per address, one CV (PDF, DOC, DOCX, ODT, RTF, TXT; checked by content) up to 10 MB.
+- The same submission sent twice is stored once. If n8n still emails the same application to the inbox, the inbox
+  reader skips that email ("Already received directly from the website form") without spending AI credit.
+- Do the switch on cutover day: once the website posts here, the old app no longer sees form applications.

@@ -17,6 +17,7 @@ import { positionRoutes } from './routes/positions.ts';
 import { memberRoutes } from './routes/members.ts';
 import { applicationRoutes } from './routes/applications.ts';
 import { candidateRoutes } from './routes/candidate.ts';
+import { FORM_PATH, formRoutes } from './routes/form.ts';
 import { integrationRoutes } from './routes/integrations.ts';
 import { templateRoutes } from './routes/templates.ts';
 import { aiRoutes } from './routes/ai.ts';
@@ -64,6 +65,7 @@ export async function buildApp({ db, env, logger = true, deps }: AppDeps): Promi
   const allowed = new Set([new URL(env.APP_URL).origin, ...env.EXTRA_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)]);
   app.addHook('onRequest', async (req, reply) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+    if (req.url.split('?')[0] === FORM_PATH) return; // the website's apply form: its own origin list (routes/form.ts)
     const origin = req.headers.origin;
     if (origin && !allowed.has(origin)) return reply.code(403).send({ error: 'forbidden', message: 'Cross-site request refused.' });
   });
@@ -99,6 +101,7 @@ export async function buildApp({ db, env, logger = true, deps }: AppDeps): Promi
   await app.register(memberRoutes, { prefix: '/v1' });
   await app.register(applicationRoutes, { prefix: '/v1' });
   await app.register(candidateRoutes, { prefix: '/v1' });
+  await app.register(formRoutes);
   await app.register(integrationRoutes, { prefix: '/v1' });
   await app.register(templateRoutes, { prefix: '/v1' });
   await app.register(aiRoutes, { prefix: '/v1' });

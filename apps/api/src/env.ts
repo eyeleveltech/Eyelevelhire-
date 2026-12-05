@@ -26,6 +26,12 @@ const schema = z.object({
   STORAGE_DIR: z.string().default('./.data/files'),
   /** The built admin app (apps/admin/dist). Served at /admin when it exists. */
   ADMIN_DIST: z.string().optional(),
+  /** Websites whose application form may post to /v1/hooks/apply (comma separated origins). */
+  FORM_ORIGINS: z.string().default('https://theeyelevelstudio.com,https://www.theeyelevelstudio.com'),
+  /** Lets a server (e.g. n8n) post to /v1/hooks/apply without a browser Origin: it sends this in X-Form-Secret. Empty = not allowed. */
+  FORM_SECRET: z.string().default(''),
+  /** Which company the website form's applications belong to. */
+  FORM_ORG_SLUG: z.string().default('eyelevel'),
 });
 
 export type Env = z.infer<typeof schema>;

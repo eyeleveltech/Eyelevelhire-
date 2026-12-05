@@ -1,9 +1,9 @@
 // Reading new applications from the hiring inbox (replaces lib/applications.js ingest + the Sheet):
 // Gmail search -> read the email and CV -> Claude extracts and scores -> a new application, assigned and scored.
 import { createHash } from 'node:crypto';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import { localStamp } from '@eyelevel/core';
-import { applications, documents, inboxConnections, queue, skippedMessages, type DbOrTx } from '@eyelevel/db';
+import { applications, candidates, documents, inboxConnections, queue, skippedMessages, type DbOrTx } from '@eyelevel/db';
 import { createApplicationTx, matchPosition, moveStageTx } from './applications.ts';
 import { systemActor } from './context.ts';
 import { cvText, READABLE_CV } from './cvtext.ts';
@@ -25,6 +25,26 @@ export interface IntakeResult {
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80) || 'file';
+
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+/**
+ * The website form's notification email (from tmmnotifyacc) for an application that already arrived directly
+ * through POST /v1/hooks/apply. Checked before any AI call, so the duplicate costs nothing.
+ */
+async function alreadyFromForm(db: DbOrTx, orgId: string, from: string, text: string, date: Date): Promise<boolean> {
+  if (!from.toLowerCase().includes('tmmnotifyacc')) return false;
+  const emails = [...new Set((text.match(EMAIL_RE) ?? []).map((e) => e.toLowerCase()))].filter((e) => !e.includes('tmmnotifyacc') && !e.endsWith('@eyelevelstudio.in')).slice(0, 10);
+  if (!emails.length) return false;
+  const since = new Date(date.getTime() - 3 * 86_400_000);
+  const [hit] = await db
+    .select({ id: applications.id })
+    .from(applications)
+    .innerJoin(candidates, eq(candidates.id, applications.candidateId))
+    .where(and(eq(applications.orgId, orgId), eq(applications.source, 'website_form'), gte(applications.receivedAt, since), inArray(sql`lower(${candidates.email})`, emails)))
+    .limit(1);
+  return !!hit;
+}
 
 /** Queues an email to the owners and admins about something only they can fix. Once a day per kind. */
 export async function raiseAlert(db: DbOrTx, orgId: string, kind: string, title: string, message: string, now: Date): Promise<void> {
@@ -71,6 +91,14 @@ export async function runIntake(deps: Deps, orgId: string, opts: { max?: number;
     done++;
     try {
       const m = await p.inbox.get(id);
+      if (await alreadyFromForm(db, orgId, m.from, m.text, m.date)) {
+        await db
+          .insert(skippedMessages)
+          .values({ orgId, externalRef: id, reason: 'Already received directly from the website form', subject: m.subject.slice(0, 300), fromAddress: m.from.slice(0, 200), receivedAt: m.date, costMicroUsd: 0 })
+          .onConflictDoNothing();
+        out.skipped++;
+        continue;
+      }
       const cvs = m.attachments.filter((a) => READABLE_CV.test(a.filename));
       const texts = await Promise.all(cvs.map((a) => cvText(a.filename, a.data)));
       const e0 = await evaluate(db, p.ai, orgId, { model: ai.model, companyName: settings.company.companyName, proceedAt: ai.proceedAt, holdAt: ai.holdAt }, {

@@ -47,11 +47,13 @@ import { BOOKING_LABEL, MESSAGE_LABEL, REC_LABEL, SCREENING_LABEL, SOURCE_LABEL,
 
 const PROFILE_ORDER = [
   'totalExperienceYears',
+  'experience',
   'currentCompany',
   'currentDesignation',
   'highestEducation',
   'institution',
   'graduationYear',
+  'education',
   'keySkills',
   'noticePeriod',
   'currentCtc',
@@ -60,6 +62,8 @@ const PROFILE_ORDER = [
 ];
 const PROFILE_LABEL: Record<string, string> = {
   totalExperienceYears: 'Experience (years)',
+  experience: 'Work history',
+  education: 'All education',
   currentCompany: 'Current company',
   currentDesignation: 'Current designation',
   highestEducation: 'Education',
