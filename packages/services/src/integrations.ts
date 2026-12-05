@@ -57,7 +57,12 @@ export async function saveGoogleConnection(db: DbOrTx, actor: Actor, key: Buffer
   const refreshTokenEnc = encryptSecret(conn.refreshToken, key);
   const [existing] = await db.select().from(inboxConnections).where(eq(inboxConnections.orgId, actor.orgId));
   if (existing) {
-    await db.update(inboxConnections).set({ email: conn.email, refreshTokenEnc, status: 'active' }).where(eq(inboxConnections.id, existing.id));
+    // another mailbox: its first read must go back to the "read emails from" date, not only the last week
+    const otherMailbox = existing.email.toLowerCase() !== conn.email.toLowerCase();
+    await db
+      .update(inboxConnections)
+      .set({ email: conn.email, refreshTokenEnc, status: 'active', ...(otherMailbox ? { lastPolledAt: null } : {}) })
+      .where(eq(inboxConnections.id, existing.id));
   } else {
     await db.insert(inboxConnections).values({ orgId: actor.orgId, email: conn.email, refreshTokenEnc, searchQuery: DEFAULT_GMAIL_QUERY, status: 'active' });
   }

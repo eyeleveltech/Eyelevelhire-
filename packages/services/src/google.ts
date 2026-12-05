@@ -17,7 +17,7 @@ export function googleAuthUrl(clientId: string, redirectUri: string, state: stri
     response_type: 'code',
     scope: GOOGLE_SCOPES.join(' '),
     access_type: 'offline',
-    prompt: 'consent', // always return a refresh token, also when reconnecting
+    prompt: 'select_account consent', // always ask which account (e.g. hr@), and always return a refresh token
     include_granted_scopes: 'true',
     state,
   });
