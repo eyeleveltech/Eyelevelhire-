@@ -188,3 +188,9 @@ at once with the exact typed details, the CV is stored, the full form is kept as
 - The same submission sent twice is stored once. If n8n still emails the same application to the inbox, the inbox
   reader skips that email ("Already received directly from the website form") without spending AI credit.
 - Do the switch on cutover day: once the website posts here, the old app no longer sees form applications.
+
+**Keeping the email as well (current setup):** the website keeps posting to n8n, and n8n forwards each submission
+here with an HTTP Request node (POST this URL, header `X-Form-Secret: <FORM_SECRET from .env>`, body form-data:
+`payload` = the webhook's `payload` field, `resume` = the uploaded file as an n8n binary file, On Error: continue).
+n8n still sends its email; the inbox reader skips that email for applications that already arrived this way.
+Requests with the secret are not rate-limited (every applicant reaches the app from n8n's one address).

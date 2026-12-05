@@ -44,16 +44,21 @@ export async function formRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
-  app.post(FORM_PATH, { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req, reply) => {
+  /** A server (n8n) forwarding the form proves itself with the shared secret. */
+  const fromTrustedServer = (req: FastifyRequest) => {
+    const secret = req.headers['x-form-secret'];
+    return !!app.env.FORM_SECRET && typeof secret === 'string' && sameSecret(secret, app.env.FORM_SECRET);
+  };
+
+  // Browsers: 5 per 10 minutes per address. The trusted server is not limited: every applicant reaches us from its
+  // one address, so a per-address limit there would turn real applicants away.
+  app.post(FORM_PATH, { config: { rateLimit: { max: 5, timeWindow: '10 minutes', allowList: (req: FastifyRequest) => fromTrustedServer(req) } } }, async (req, reply) => {
     allowCors(req, reply);
     const origin = req.headers.origin;
     if (origin) {
       if (!origins.has(origin)) return refuse(reply, 403, 'Applications are only accepted from the company website.');
-    } else {
-      const secret = req.headers['x-form-secret'];
-      if (!app.env.FORM_SECRET || typeof secret !== 'string' || !sameSecret(secret, app.env.FORM_SECRET)) {
-        return refuse(reply, 403, 'Applications are only accepted from the company website.');
-      }
+    } else if (!fromTrustedServer(req)) {
+      return refuse(reply, 403, 'Applications are only accepted from the company website.');
     }
     if (!req.isMultipart()) return refuse(reply, 400, 'Please send the form with your CV attached.');
 

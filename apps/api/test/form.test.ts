@@ -158,6 +158,12 @@ describe('website apply form', () => {
     expect(codes.at(-1)).toBe(429);
   });
 
+  it('does not rate-limit n8n forwarding with the shared secret (all applicants come from its one address)', async () => {
+    const codes: number[] = [];
+    for (let i = 0; i < 8; i++) codes.push((await send(form({ email: `n8n${i}@example.com` }), { origin: null, secret: 'n8n-shared-secret-123', ip: '10.0.0.20' })).statusCode);
+    expect(codes.every((c) => c === 201)).toBe(true);
+  });
+
   it('skips the n8n notification email for an application that already came in directly', async () => {
     await database.db.insert(inboxConnections).values({ orgId, email: 'hr@example.com', refreshTokenEnc: 'unused-with-fakes', searchQuery: DEFAULT_GMAIL_QUERY, earliestDate: '2026-12-01', status: 'active' });
     const callsBefore = world.ai.calls.length;
