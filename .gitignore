@@ -1,8 +1,10 @@
-.vercel
 node_modules/
+dist/
+# local PGlite database and uploaded files (development)
+.data/
 
-# Secrets: the real settings file lives only at /etc/eyelevel-interviews.env on the server. Never commit it.
-*.env
+# Secrets: the real settings file lives only on the server. Never commit it.
 .env
 .env.*
-!vps/.env.example
+*.env
+!.env.example

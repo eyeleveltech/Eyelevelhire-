@@ -1,0 +1,152 @@
+# Putting EyeLevel Hire on the VPS
+
+This guide is for whoever runs the server (the same Ubuntu VPS with Apache that runs the website and the old interview app).
+The new platform runs **next to** the old app, on its own address (`hire.theeyelevelstudio.com`), until the cutover day.
+Nothing from the Google Sheet is moved: the new system starts empty and reads new applications from the inbox.
+
+What runs:
+
+| Piece | What it does |
+|---|---|
+| PostgreSQL | All data: candidates, applications, AI scores, bookings, emails sent, settings, audit log, the task queue |
+| `eyelevel-api` (PM2) | The admin panel (`/admin`), the candidate page (`/c/<link>`), the API (`/v1`). Runs database migrations at start. |
+| `eyelevel-worker` (PM2) | Everything in the background: reading the inbox, AI scoring, all emails, reminders, calendar invites |
+| Apache | HTTPS, forwards `hire.theeyelevelstudio.com` to port 4000 |
+| `/var/lib/eyelevel/files` | CVs (back it up together with the database) |
+
+## 1. One-time setup
+
+```bash
+# Node 22 LTS (skip if `node -v` already shows v22.x or newer) and pnpm
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
+sudo corepack enable
+sudo npm install -g pm2      # already there if the old app runs on PM2
+
+# The code (a new folder; the old app keeps running from its own folder until the cutover)
+sudo mkdir -p /var/www/eyelevel-hiring && sudo chown "$USER" /var/www/eyelevel-hiring
+git clone <repository-url> /var/www/eyelevel-hiring
+cd /var/www/eyelevel-hiring
+git checkout platform-v2      # or main, once it is merged
+pnpm install --frozen-lockfile
+
+# Database
+sudo bash deploy/setup-postgres.sh          # prints DATABASE_URL=... once
+
+# Settings file
+cp deploy/env.production.example .env && chmod 600 .env
+nano .env    # paste DATABASE_URL, set MASTER_KEY (openssl rand -base64 32), GOOGLE_CLIENT_ID / SECRET (step 2)
+sudo mkdir -p /var/lib/eyelevel/files && sudo chown "$USER" /var/lib/eyelevel/files
+
+# Admin panel
+pnpm --filter @eyelevel/admin build
+
+# First owner account (prints a password if you leave out --password) and the jobs from the old app
+set -a; . ./.env; set +a
+pnpm seed --owner-email akmal@eyelevelstudio.in --owner-name "Akmal Billekar" --roles scripts/roles.txt
+
+# Start
+pm2 start deploy/ecosystem.config.cjs && pm2 save
+curl -s http://127.0.0.1:4000/healthz      # {"ok":true}
+
+# Web address
+sudo cp deploy/apache-hire.conf /etc/apache2/sites-available/hire.conf
+sudo a2enmod proxy proxy_http headers && sudo a2ensite hire && sudo systemctl reload apache2
+sudo certbot --apache -d hire.theeyelevelstudio.com
+```
+
+Add a DNS `A` record for `hire.theeyelevelstudio.com` pointing at the server before running certbot.
+
+**Keep a copy of `MASTER_KEY` in a password manager.** It encrypts the Google, Anthropic and ElevenLabs keys
+stored in the database; without it they must be entered again.
+
+Backups (nightly, 14 days kept):
+
+```bash
+crontab -e
+30 2 * * * /bin/bash /var/www/eyelevel-hiring/deploy/backup.sh >> /var/log/eyelevel-backup.log 2>&1
+```
+
+Copy `/var/backups/eyelevel` off the server regularly. Restore: `pg_restore --clean --no-owner -d "$DATABASE_URL" db_<date>.dump`
+and unpack `files_<date>.tar.gz` into the `STORAGE_DIR`.
+
+## 2. Google (Gmail + Calendar)
+
+The platform reads the hiring inbox, sends email as it, and keeps the interview calendar, through one Google sign-in.
+
+1. [Google Cloud console](https://console.cloud.google.com/) → the project the old app uses (or a new one).
+2. **APIs & Services → Library**: enable **Gmail API** and **Google Calendar API**.
+3. **OAuth consent screen**: user type **Internal** (the hiring mailbox is on the company's Google Workspace).
+   Internal apps need no Google review and their sign-in does not expire after 7 days.
+4. **Credentials → Create credentials → OAuth client ID → Web application**.
+   Authorised redirect URI: `https://hire.theeyelevelstudio.com/v1/integrations/google/callback`
+5. Put the client ID and secret in `.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), then
+   `pm2 restart deploy/ecosystem.config.cjs --update-env`.
+
+The rest is done in the admin panel.
+
+## 3. Connect everything in the admin panel
+
+Log in at `https://hire.theeyelevelstudio.com/admin` with the owner account and change the password. Then:
+
+1. **Settings → Integrations → Google → Connect**, and sign in **as the hiring mailbox** (hr@eyelevelstudio.in).
+   Check the Gmail search and set **Read applications from** to the cutover date (see section 5).
+2. **Anthropic**: paste the API key (console.anthropic.com → API keys). Press **Test**.
+3. **ElevenLabs**: paste the API key and Tara's agent ID (the same agent the old app uses). Press **Test**.
+   Then in ElevenLabs → Agents → Settings → **Post-call webhook**: URL `https://hire.theeyelevelstudio.com/v1/hooks/elevenlabs`,
+   turn on HMAC authentication, copy the secret into **Webhook secret** here and save.
+   If the agent has an allow-list of websites, add `hire.theeyelevelstudio.com`.
+4. **Settings → Company, Interview slots, AI, Tara, Routing rules**: check the values (they start as the old app's).
+5. **Team**: add the recruiters with their phone numbers (shown to candidates) and tick "copy me on interview emails" for whoever should be copied.
+6. **Jobs**: check each job's owner, must-haves, cutoff and screening question.
+7. **Settings → Emails**: read through the emails, use **Send me a test** on a few.
+
+Emails stay **switched off** (Settings → Automation) until the cutover. Until then everything works except sending:
+each email is recorded as "skipped", so you can try the whole flow with a test candidate and see in **Activity → Emails**
+what would have gone out.
+
+## 4. Trying it before the cutover
+
+1. **Candidates → Add candidate** with your own email; move it to **Shortlisted**.
+2. **Activity → Emails** shows the Tara link email as *skipped*, and the candidate stays in Shortlisted.
+   On the candidate's page use **Copy candidate link** and open it: talk to Tara, book a slot. (Booking confirmations
+   are again recorded as *skipped*; the calendar invite is real, so remove yourself from the event afterwards.)
+3. **Settings → Integrations → Read the inbox now** shows what the AI does with recent applications. They are created
+   as candidates and scored; with emails off nobody is contacted. Before the cutover, move test candidates to
+   **Withdrawn** so they do not clutter the lists (no email is sent for that).
+
+## 5. Cutover day
+
+Only one system may email candidates. On the day:
+
+1. **Old app: stop its scheduler.** In the old app's folder on the server, set `DISABLE_INTERNAL_CRON=1` in its `.env`, then
+   `pm2 restart ecosystem.config.js --update-env` from that folder. (The old app's code is no longer in this repository;
+   the copy already on the server is what keeps running.) Its pages keep working, so candidates who
+   already have an old link can still talk to Tara and book; recruiters follow those up from the Sheet as before.
+2. **New system: Settings → Integrations → Google → Read applications from** = today's date. Only applications that
+   arrive from today are taken in, so nobody already handled by the old app is contacted again.
+3. **New system: Settings → Automation → Send emails: ON.**
+4. Watch **Dashboard** and **Activity → Emails** for the first hours.
+
+If something goes wrong: switch **Send emails** off in the new system, set `DISABLE_INTERNAL_CRON=0` in the old app and restart it.
+
+When the last old-app candidate is through (about two weeks), stop the old app: `pm2 delete eyelevel-interview && pm2 save`.
+
+## 6. Updating
+
+```bash
+cd /var/www/eyelevel-hiring
+git pull
+pnpm install --frozen-lockfile
+pnpm --filter @eyelevel/admin build
+pm2 restart deploy/ecosystem.config.cjs --update-env      # migrations run when the API starts
+```
+
+Take a backup first (`bash deploy/backup.sh`). To go back: `git checkout <previous commit>`, the same commands, and if a
+migration ran, restore the backup.
+
+## 7. Day to day
+
+- `pm2 status`, `pm2 logs eyelevel-worker --lines 100`
+- **Dashboard → health** shows: emails on/off, the Google connection (and when it needs reconnecting), failed emails and tasks.
+- **Activity → Failed tasks → Retry** after fixing the cause (for example after reconnecting Google).
+- Admins get an email when the AI is out of credit or over the monthly budget.
