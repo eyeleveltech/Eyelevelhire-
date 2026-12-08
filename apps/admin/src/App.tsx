@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import type { Permission } from './api/types.ts';
 import { useAuth } from './auth.tsx';
 import { Layout } from './components/Layout.tsx';
@@ -49,6 +49,13 @@ function Home() {
   return <Navigate to={me?.role === 'interviewer' ? '/interviews' : '/dashboard'} replace />;
 }
 
+/** Old links from team emails (/applications/...) land on the candidate pages. */
+function ToCandidates() {
+  const { id } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`/candidates${id ? `/${id}` : ''}${search}`} replace />;
+}
+
 export function App() {
   return (
     <Routes>
@@ -65,6 +72,9 @@ export function App() {
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="candidates" element={<Gate perm="applications.read"><CandidatesPage /></Gate>} />
         <Route path="candidates/:id" element={<Gate perm="applications.read"><CandidatePage /></Gate>} />
+        {/* team emails sent before Dec 2026 linked to /applications */}
+        <Route path="applications" element={<ToCandidates />} />
+        <Route path="applications/:id" element={<ToCandidates />} />
         <Route path="interviews" element={<Gate perm="applications.read"><InterviewsPage /></Gate>} />
         <Route path="jobs" element={<Gate perm="positions.read"><JobsPage /></Gate>} />
         <Route path="team" element={<Gate perm="members.read"><TeamPage /></Gate>} />

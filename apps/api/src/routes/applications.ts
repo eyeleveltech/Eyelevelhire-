@@ -175,7 +175,7 @@ export async function applicationRoutes(app: FastifyInstance) {
         .where(eq(bookings.applicationId, row.id))
         .orderBy(desc(bookings.createdAt)),
       db
-        .select({ id: messages.id, templateKey: messages.templateKey, subject: messages.subject, toAddress: messages.toAddress, status: messages.status, sentAt: messages.sentAt, createdAt: messages.createdAt })
+        .select({ id: messages.id, channel: messages.channel, templateKey: messages.templateKey, subject: messages.subject, toAddress: messages.toAddress, status: messages.status, error: messages.error, sentAt: messages.sentAt, createdAt: messages.createdAt })
         .from(messages)
         .where(eq(messages.applicationId, row.id))
         .orderBy(desc(messages.createdAt)),

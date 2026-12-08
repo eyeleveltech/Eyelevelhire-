@@ -355,7 +355,7 @@ function MoreActions({ a, activeBooking }: { a: ApplicationDetail; activeBooking
   // The server's rule for recruiters (services/booking.ts): any time from Shortlisted until the interview,
   // also before the candidate has talked to Tara (e.g. after a phone call).
   const canBook = ['shortlisted', 'screening_sent', 'screening_done', 'interview_booked'].includes(a.stage);
-  const noEmail = !a.candidate.email;
+  const noEmail = !a.candidate.email && !a.candidate.phone;
   const item = (label: string, icon: ReactNode, onClick: () => void, disabled?: string) => (
     <button
       role="menuitem"
@@ -384,9 +384,9 @@ function MoreActions({ a, activeBooking }: { a: ApplicationDetail; activeBooking
         {open && (
           <div className="menu" role="menu" style={{ minWidth: 270 }}>
             <div className="menu-note">Send again</div>
-            {item('Tara link', <Send />, () => resend.mutate('screening_link'), noEmail ? 'No email address' : canScreening ? undefined : 'Only while the stage is "Tara link sent"')}
-            {item('Interview invitation', <Send />, () => resend.mutate('invitation'), noEmail ? 'No email address' : canInvite ? undefined : 'Only for shortlisted candidates who have not booked')}
-            {item('Booking confirmation', <Send />, () => resend.mutate('confirmation'), noEmail ? 'No email address' : canConfirm ? undefined : 'There is no booked interview')}
+            {item('Tara link', <Send />, () => resend.mutate('screening_link'), noEmail ? 'No email address or phone' : canScreening ? undefined : 'Only while the stage is "Tara link sent"')}
+            {item('Interview invitation', <Send />, () => resend.mutate('invitation'), noEmail ? 'No email address or phone' : canInvite ? undefined : 'Only for shortlisted candidates who have not booked')}
+            {item('Booking confirmation', <Send />, () => resend.mutate('confirmation'), noEmail ? 'No email address or phone' : canConfirm ? undefined : 'There is no booked interview')}
             <hr style={{ margin: '4px 0' }} />
             {item('Copy candidate link', <Link2 />, () => link.mutate())}
           </div>
@@ -815,7 +815,7 @@ function ProfilePanel({ a }: { a: ApplicationDetail }) {
 
 function EmailsPanel({ a }: { a: ApplicationDetail }) {
   return (
-    <Panel title="Emails to this candidate" flush>
+    <Panel title="Messages to this candidate" flush>
       {a.messages.length === 0 ? (
         <p className="muted small" style={{ padding: '14px 18px' }}>
           Nothing emailed yet.
@@ -825,7 +825,7 @@ function EmailsPanel({ a }: { a: ApplicationDetail }) {
           <table className="table compact">
             <thead>
               <tr>
-                <th>Email</th>
+                <th>Message</th>
                 <th>Status</th>
                 <th>When</th>
               </tr>
@@ -834,13 +834,18 @@ function EmailsPanel({ a }: { a: ApplicationDetail }) {
               {a.messages.map((m) => (
                 <tr key={m.id}>
                   <td>
-                    <div className="small strong">{templateName(m.templateKey)}</div>
+                    <div className="small strong">{templateName(m.templateKey)}{m.channel === 'whatsapp' && <span className="channel-wa">WhatsApp</span>}</div>
                     <div className="sub ellipsis" style={{ maxWidth: 360 }} title={m.subject}>
                       {m.subject}
                     </div>
                   </td>
                   <td>
                     <Badge tone={m.status === 'sent' ? 'ok' : m.status === 'failed' ? 'danger' : m.status === 'skipped' ? 'warn' : 'neutral'}>{MESSAGE_LABEL[m.status]}</Badge>
+                    {m.error && m.status !== 'sent' && (
+                      <div className="sub" style={{ maxWidth: 260, overflowWrap: 'anywhere' }}>
+                        {m.error}
+                      </div>
+                    )}
                   </td>
                   <td className="small nowrap">{fmtDateTime(m.sentAt ?? m.createdAt)}</td>
                 </tr>

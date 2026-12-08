@@ -51,10 +51,10 @@ export function AutomationSettingsPage() {
               </h2>
               <p>
                 {on ? (
-                  <>Candidates and the team are emailed as applications move: Tara links, reminders, invitations, confirmations and alerts.</>
+                  <>Candidates and the team are emailed (and sent WhatsApp messages, if WhatsApp is connected) as applications move: Tara links, reminders, invitations, confirmations and alerts.</>
                 ) : (
                   <>
-                    <b>Off = nothing is emailed; each email is recorded as skipped.</b> Turn on only after the old app's scheduler is stopped, or candidates will get every email twice.
+                    <b>Off = nothing is emailed or sent on WhatsApp; each message is recorded as skipped.</b> Turn on only after the old app's scheduler is stopped, or candidates will get every email twice.
                   </>
                 )}
               </p>
@@ -120,6 +120,17 @@ export function AutomationSettingsPage() {
             <Toggle title="Alert admins when AI credit or budget runs out" hint="Owners and admins get one email a day while it lasts." checked={d.adminCreditAlert} disabled={ro} onChange={(v) => form.set('adminCreditAlert', v)} />
           </Panel>
 
+          <Panel title="WhatsApp" flush>
+            <p className="small muted" style={{ padding: '12px 16px 0', margin: 0 }}>
+              A WhatsApp message goes out with these emails when WhatsApp is connected in <Link to="/settings/integrations">Settings › Integrations</Link>, the
+              email above is on, and the person has a mobile number. The switch at the top covers WhatsApp too.
+            </p>
+            <Toggle title="Tara link on WhatsApp" hint="With the shortlist email. Goes out even when the candidate has no email address." checked={d.whatsapp.screeningLink} disabled={ro} onChange={(v) => form.set('whatsapp', { ...d.whatsapp, screeningLink: v })} />
+            <Toggle title="Reminders on WhatsApp" hint="The Tara reminders and the morning-of interview reminder." checked={d.whatsapp.reminders} disabled={ro} onChange={(v) => form.set('whatsapp', { ...d.whatsapp, reminders: v })} />
+            <Toggle title="Interview booking on WhatsApp" hint="The invitation to book a slot, and the confirmation once booked." checked={d.whatsapp.booking} disabled={ro} onChange={(v) => form.set('whatsapp', { ...d.whatsapp, booking: v })} />
+            <Toggle title="Team alerts on WhatsApp" hint="New leads to the job's recruiter, and new bookings to the interviewer. Uses the phone number on the Team page." checked={d.whatsapp.team} disabled={ro} onChange={(v) => form.set('whatsapp', { ...d.whatsapp, team: v })} />
+          </Panel>
+
           <SaveBar form={form} />
         </div>
       )}
@@ -135,7 +146,7 @@ export function AutomationSettingsPage() {
           <Alert tone="warn" title="Is the old app's scheduler stopped?">
             If the old app is still sending, candidates will get two of every email.
           </Alert>
-          <p className="small">From now on, candidates and the team are emailed as applications move. Emails recorded as skipped while this was off are not sent again.</p>
+          <p className="small">From now on, candidates and the team are emailed (and sent WhatsApp messages, if connected) as applications move. Messages recorded as skipped while this was off are not sent again.</p>
         </div>
       </Confirm>
     </>

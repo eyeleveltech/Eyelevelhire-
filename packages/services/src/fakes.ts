@@ -1,6 +1,6 @@
 // In-memory stand-ins for Google, Anthropic and ElevenLabs. The tests drive the whole candidate journey with these,
 // so every rule is checked without real keys or real emails.
-import type { Ai, AiResult, Calendar, Inbox, InboxMessage, Mailer, OrgProviders, OutgoingMail, ProviderFactory, SlotEvent, Voice, VoiceConversation } from './providers.ts';
+import type { Ai, AiResult, Calendar, Inbox, InboxMessage, Mailer, OrgProviders, OutgoingMail, ProviderFactory, SlotEvent, Voice, VoiceConversation, WhatsApp } from './providers.ts';
 import { AiAccountError } from './providers.ts';
 
 export class FakeMailer implements Mailer {
@@ -79,15 +79,37 @@ export class FakeVoice implements Voice {
   }
 }
 
+export class FakeWhatsApp implements WhatsApp {
+  readonly language = 'en';
+  readonly sent: { id: string; to: string; name: string; language: string; params: string[] }[] = [];
+  failNext = 0;
+  async sendTemplate(to: string, name: string, language: string, params: string[]) {
+    if (this.failNext > 0) {
+      this.failNext--;
+      throw new Error('fake WhatsApp failure');
+    }
+    const id = `wamid-${this.sent.length + 1}`;
+    this.sent.push({ id, to, name, language, params });
+    return { id };
+  }
+  async check() {
+    return 'Test Business (+91 90000 00000)';
+  }
+  to(phone: string) {
+    return this.sent.filter((m) => m.to === phone);
+  }
+}
+
 export interface FakeWorld {
   mailer: FakeMailer;
   inbox: FakeInbox;
   calendar: FakeCalendar;
   ai: FakeAi;
   voice: FakeVoice;
+  whatsapp: FakeWhatsApp;
   googleEmail: string;
-  /** Switch parts off to test "not connected". */
-  connected: { google: boolean; ai: boolean; voice: boolean };
+  /** Switch parts off to test "not connected". WhatsApp starts off: most tests are about email. */
+  connected: { google: boolean; ai: boolean; voice: boolean; whatsapp: boolean };
 }
 
 export function fakeWorld(): FakeWorld {
@@ -97,8 +119,9 @@ export function fakeWorld(): FakeWorld {
     calendar: new FakeCalendar(),
     ai: new FakeAi(),
     voice: new FakeVoice(),
+    whatsapp: new FakeWhatsApp(),
     googleEmail: 'hr@example.com',
-    connected: { google: true, ai: true, voice: true },
+    connected: { google: true, ai: true, voice: true, whatsapp: false },
   };
 }
 
@@ -110,5 +133,6 @@ export function fakeProviders(w: FakeWorld): ProviderFactory {
     calendar: w.connected.google ? w.calendar : null,
     ai: w.connected.ai ? w.ai : null,
     voice: w.connected.voice ? w.voice : null,
+    whatsapp: w.connected.whatsapp ? w.whatsapp : null,
   });
 }

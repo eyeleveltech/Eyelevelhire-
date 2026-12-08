@@ -162,12 +162,25 @@ export interface Booking {
 
 export type MessageStatus = 'queued' | 'sent' | 'failed' | 'skipped';
 
+export interface WaTemplateInfo {
+  key: string;
+  name: string;
+  when: string;
+  body: string;
+  params: string[];
+  example: string[];
+}
+
+export type MessageChannel = 'email' | 'whatsapp';
+
 export interface MessageLite {
   id: string;
+  channel: MessageChannel;
   templateKey: string;
   subject: string;
   toAddress: string;
   status: MessageStatus;
+  error: string | null;
   sentAt: Iso | null;
   createdAt: Iso;
 }
@@ -356,6 +369,7 @@ export interface AutomationSettings {
   interviewerDaySchedule: { enabled: boolean; atHour: number };
   leadEmails: { enabled: boolean; digestOver: number };
   adminCreditAlert: boolean;
+  whatsapp: { screeningLink: boolean; reminders: boolean; booking: boolean; team: boolean };
 }
 export interface AiSettings {
   model: string;
@@ -466,6 +480,14 @@ export interface Integrations {
   };
   anthropic: { connected: boolean; keyHint: string | null };
   elevenlabs: { connected: boolean; keyHint: string | null; agentId: string | null; webhookSecretSet: boolean; webhookUrl: string };
+  whatsapp: {
+    connected: boolean;
+    phoneNumberId: string | null;
+    tokenHint: string | null;
+    language: string;
+    apiVersion: string;
+    templates: WaTemplateInfo[];
+  };
 }
 export interface IntakeResult {
   found: number;
@@ -501,6 +523,7 @@ export interface AuditRow {
 }
 export interface MessageRow {
   id: string;
+  channel: MessageChannel;
   applicationId: string | null;
   templateKey: string;
   toAddress: string;

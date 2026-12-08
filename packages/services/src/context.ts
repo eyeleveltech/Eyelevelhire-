@@ -102,6 +102,13 @@ export const screeningOn = (c: AppContext) => c.settings.screening.enabled && (c
 
 /** Where candidate emails go: the address they confirmed when booking, else the one they applied with. */
 export const candidateEmail = (c: AppContext) => (c.booking?.contactEmail || c.candidate.email || '').trim();
+/** The phone to WhatsApp: the one given when booking, else the one from the application. */
+export const candidatePhone = (c: AppContext) => (c.booking?.contactPhone || c.candidate.phone || '').trim();
+/** Where the interview is, on one line (for WhatsApp). */
+export const venueLine = (c: AppContext) => {
+  const v = c.settings.scheduling.location || c.settings.company.address;
+  return c.settings.company.mapUrl ? `${v} (map: ${c.settings.company.mapUrl})` : v;
+};
 
 /** A fresh private link for the candidate page. Links stay valid 60 days; the stage decides what the page allows. */
 export async function mintLink(db: DbOrTx, appUrl: string, orgId: string, applicationId: string, now: Date): Promise<string> {

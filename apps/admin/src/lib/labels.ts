@@ -97,7 +97,7 @@ export const MESSAGE_LABEL: Record<MessageStatus, string> = {
   queued: 'Waiting to send',
   sent: 'Sent',
   failed: 'Failed',
-  skipped: 'Skipped (emails off)',
+  skipped: 'Skipped',
 };
 
 export const SOURCE_LABEL: Record<string, string> = {
@@ -127,6 +127,14 @@ export const TEMPLATE_NAME: Record<string, string> = {
   lead_digest: 'New leads digest',
   interviewer_day: "Interviewer's day schedule",
   alert: 'Admin alert',
+  // WhatsApp templates
+  screening_reminder: 'Reminder: talk to Tara',
+  interview_invite: 'Interview invitation',
+  interview_confirmed: 'Interview confirmed',
+  interview_today: 'Morning-of reminder',
+  team_new_lead: 'New lead',
+  team_lead_digest: 'New leads digest',
+  team_interview_booked: 'Interviewer: new booking',
 };
 export const templateName = (k: string) => TEMPLATE_NAME[k] ?? k;
 

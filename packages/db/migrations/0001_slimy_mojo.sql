@@ -1,0 +1,1 @@
+ALTER TABLE "messages" ADD COLUMN "channel" text DEFAULT 'email' NOT NULL;

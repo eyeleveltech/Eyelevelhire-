@@ -21,3 +21,4 @@ export * from './booking.ts';
 export * from './automations.ts';
 export * from './deps.ts';
 export * from './resend.ts';
+export * from './whatsapp.ts';

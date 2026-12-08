@@ -430,6 +430,7 @@ export const messages = pgTable(
     orgId: orgRef(),
     applicationId: uuid('application_id').references(() => applications.id, { onDelete: 'set null' }),
     templateKey: text('template_key').notNull(),
+    channel: text('channel').notNull().default('email'), // email | whatsapp
     // e.g. "reminder_1:<application id>": the unique index makes a second send of the same email impossible
     idempotencyKey: text('idempotency_key').notNull(),
     toAddress: text('to_address').notNull(),

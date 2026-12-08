@@ -27,7 +27,7 @@ import {
   type DbOrTx,
 } from '@eyelevel/db';
 import { moveStageTx } from './applications.ts';
-import { admins, candidateEmail, candidateEmailParts, ccPeople, firstName, loadApp, mintLink, person, roleOf, screeningOn, slotView, systemActor, type AppContext } from './context.ts';
+import { admins, candidateEmail, candidateEmailParts, candidatePhone, ccPeople, firstName, loadApp, mintLink, person, roleOf, screeningOn, slotView, systemActor, venueLine, type AppContext } from './context.ts';
 import { evaluate, monthSpendUsd, redecide, saveEvaluation } from './extract.ts';
 import { GoogleAuthError } from './google.ts';
 import { raiseAlert, runIntake } from './intake.ts';
@@ -35,6 +35,7 @@ import { sendEmail, NotConnectedError } from './mail.ts';
 import { AiAccountError, type Deps } from './providers.ts';
 import { screeningDeadline } from './screening.ts';
 import { getSettings } from './settings.ts';
+import { sendWhatsApp, waDelivered } from './whatsapp.ts';
 
 export type TaskRow = queue.TaskRow;
 export type TaskHandler = (task: TaskRow) => Promise<void>;
@@ -132,12 +133,17 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     if (!c || c.app.stage !== 'shortlisted' || !screeningOn(c) || !c.settings.automation.screeningLink) return;
     if (await deferredToWindow(task, c.settings)) return;
     const to = candidateEmail(c);
-    if (!to) return;
+    const phone = candidatePhone(c);
+    if (!to && !phone) return;
     const link = await mintLink(db, appUrl, c.app.orgId, c.app.id, now());
     const until = localDate(new Date(now().getTime() + c.settings.automation.linkValidDays * 86_400_000), c.settings.company.timezone);
     const parts = candidateEmailParts(c, { link });
-    const outcome = await sendEmail(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'screening_link', idempotencyKey: `screening_link:${c.app.id}:${p.round}`, to, vars: { ...parts.vars, until }, data: parts.data });
-    if (outcome === 'skipped') return; // emails are off: leave it shortlisted, nothing has started for the candidate
+    const key = `screening_link:${c.app.id}:${p.round}`;
+    const outcome = to ? await sendEmail(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'screening_link', idempotencyKey: key, to, vars: { ...parts.vars, until }, data: parts.data }) : 'skipped';
+    const wa = await sendWhatsApp(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'screening_link', idempotencyKey: key, to: phone, group: 'screeningLink', params: [parts.vars.first_name, parts.vars.role, c.settings.company.companyName, link, until] });
+    if (!to && wa === 'failed') throw new Error('The Tara link could not be sent on WhatsApp, and the candidate has no email address');
+    // emails off (or nothing could be sent): leave it shortlisted, nothing has started for the candidate
+    if (outcome === 'skipped' && !waDelivered(wa)) return;
     await db.transaction(async (tx) => {
       const moved = await moveStageTx(tx, systemActor(c.app.orgId), c.app.id, 'screening_sent', 'Tara link sent', { onlyFrom: ['shortlisted'], now: now() });
       if (!moved) return;
@@ -160,11 +166,14 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     if (c.screening?.conversationId && c.screening.status === 'started') return; // they have talked; result pending
     if (await deferredToWindow(task, c.settings)) return;
     const to = candidateEmail(c);
-    if (!to) return;
+    const phone = candidatePhone(c);
+    if (!to && !phone) return;
     const link = await mintLink(db, appUrl, c.app.orgId, c.app.id, now());
     const parts = candidateEmailParts(c, { link });
     const key = p.n === 2 ? 'reminder_2' : 'reminder_1';
-    await sendEmail(deps, { orgId: c.app.orgId, applicationId: c.app.id, key, idempotencyKey: `${key}:${c.app.id}:${p.round}`, to, vars: { ...parts.vars, until: localDate(deadline, c.settings.company.timezone) }, data: parts.data });
+    const until = localDate(deadline, c.settings.company.timezone);
+    if (to) await sendEmail(deps, { orgId: c.app.orgId, applicationId: c.app.id, key, idempotencyKey: `${key}:${c.app.id}:${p.round}`, to, vars: { ...parts.vars, until }, data: parts.data });
+    await sendWhatsApp(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'screening_reminder', idempotencyKey: `${key}:${c.app.id}:${p.round}`, to: phone, group: 'reminders', params: [parts.vars.first_name, parts.vars.role, link, until] });
     if (p.n === 1 && a.reminder2.enabled) {
       const at = windowTime(c.settings, new Date(now().getTime() + a.reminder2.afterHours * HOUR));
       if (at < deadline) await queue.enqueue(db, { name: 'screening.reminder', orgId: c.app.orgId, payload: { applicationId: c.app.id, round: p.round, n: 2 }, runAt: at, dedupeKey: `reminder:${p.round}:2` });
@@ -190,10 +199,13 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     if (!afterTalk && !(c.app.stage === 'shortlisted' && !screeningOn(c))) return;
     if (!afterTalk && (await deferredToWindow(task, c.settings))) return;
     const to = candidateEmail(c);
-    if (!to) return;
+    const phone = candidatePhone(c);
+    if (!to && !phone) return;
     const link = await mintLink(db, appUrl, c.app.orgId, c.app.id, now());
     const parts = candidateEmailParts(c, { link });
-    await sendEmail(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'invitation', idempotencyKey: `invitation:${c.app.id}:${p.round}`, to, vars: { ...parts.vars, screened: afterTalk }, data: parts.data });
+    const key = `invitation:${c.app.id}:${p.round}`;
+    if (to) await sendEmail(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'invitation', idempotencyKey: key, to, vars: { ...parts.vars, screened: afterTalk }, data: parts.data });
+    await sendWhatsApp(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'interview_invite', idempotencyKey: key, to: phone, group: 'booking', params: [parts.vars.first_name, parts.vars.role, c.settings.company.companyName, link] });
   }
 
   // ---------------------------------------------------------------- bookings
@@ -216,6 +228,7 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     const link = await mintLink(db, appUrl, orgId, c.app.id, now());
     const parts = candidateEmailParts(c, { link });
     await sendEmail(deps, { orgId, applicationId: c.app.id, key: 'confirmation', idempotencyKey: `confirmation:${b.id}`, to: b.contactEmail, vars: parts.vars, data: parts.data });
+    await sendWhatsApp(deps, { orgId, applicationId: c.app.id, key: 'interview_confirmed', idempotencyKey: `confirmation:${b.id}`, to: candidatePhone(c), group: 'booking', params: [parts.vars.first_name, parts.vars.role, parts.vars.day, `${parts.vars.time} ${parts.vars.tz}`.trim(), venueLine(c), link] });
     await queue.enqueue(db, { name: 'booking.calendar', orgId, payload: { bookingId: b.id, previousBookingId: p.previousBookingId ?? null }, dedupeKey: `calendar:${b.id}` });
     await queue.enqueue(db, { name: 'booking.interviewer', orgId, payload: { bookingId: b.id }, dedupeKey: `interviewer:${b.id}` });
     // the morning-of reminder, unless they booked on the day itself
@@ -301,7 +314,7 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
       data: {
         slot,
         role: roleOf(c),
-        link: adminLink(`/applications/${c.app.id}`),
+        link: adminLink(`/candidates/${c.app.id}`),
         candidate: [
           { label: 'Name', value: b.contactName || c.candidate.name },
           { label: 'Phone', value: b.contactPhone || c.candidate.phone || '' },
@@ -322,6 +335,15 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
         ],
       },
     });
+    await sendWhatsApp(deps, {
+      orgId,
+      applicationId: c.app.id,
+      key: 'team_interview_booked',
+      idempotencyKey: `interviewer:${b.id}:${who.userId}`,
+      to: who.phone,
+      group: 'team',
+      params: [firstName(who.name), b.contactName || c.candidate.name, roleOf(c), slot.day, `${slot.time} ${slot.tz}`.trim(), adminLink(`/candidates/${c.app.id}`)],
+    });
     await db.update(bookings).set({ notifiedInterviewerId: who.userId }).where(eq(bookings.id, b.id));
     if (prov.calendar) await prov.calendar.addGuest(await calendarEvent(c, b), who.email);
   }
@@ -337,6 +359,7 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     if (localDate(now(), tz) !== localDate(b.startsAt, tz)) return; // the interview moved to another day
     const parts = candidateEmailParts(c);
     await sendEmail(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'day_of', idempotencyKey: `day_of:${b.id}`, to: b.contactEmail, vars: parts.vars, data: parts.data });
+    await sendWhatsApp(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'interview_today', idempotencyKey: `day_of:${b.id}`, to: candidatePhone(c), group: 'reminders', params: [parts.vars.first_name, parts.vars.role, `${parts.vars.time} ${parts.vars.tz}`.trim(), venueLine(c)] });
   }
 
   /** A cancelled interview: candidate and (if free) interviewer come off the calendar event. */
@@ -392,8 +415,9 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
         idempotencyKey: `lead_digest:${owner.userId}:${task.id}`,
         to: owner.email,
         vars: { first_name: firstName(owner.name), count: rows.length },
-        data: { link: adminLink('/applications?owner=me&stage=ai_scored'), leads: rows.map((r) => ({ name: r.name, role: r.role, city: r.city ?? '', score: score(r.id), recommendation: rec(r.id) })) },
+        data: { link: adminLink('/candidates?owner=me&stage=ai_scored'), leads: rows.map((r) => ({ name: r.name, role: r.role, city: r.city ?? '', score: score(r.id), recommendation: rec(r.id) })) },
       });
+      await sendWhatsApp(deps, { orgId, key: 'team_lead_digest', idempotencyKey: `lead_digest:${owner.userId}:${task.id}`, to: owner.phone, group: 'team', params: [firstName(owner.name), rows.length, adminLink('/candidates?owner=me&stage=ai_scored')] });
       // each lead is now covered by the summary
       await db
         .insert(messages)
@@ -411,8 +435,8 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
         to: owner.email,
         vars: { first_name: firstName(owner.name), name: r.name, role: r.role, score: score(r.id) || '-', recommendation: rec(r.id) },
         data: {
-          link: adminLink(`/applications/${r.id}`),
-          secondaryLink: { href: adminLink('/applications?owner=me'), text: 'My candidates' },
+          link: adminLink(`/candidates/${r.id}`),
+          secondaryLink: { href: adminLink('/candidates?owner=me'), text: 'My candidates' },
           lead: {
             name: r.name,
             recommendation: rec(r.id),
@@ -431,6 +455,7 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
           },
         },
       });
+      await sendWhatsApp(deps, { orgId, applicationId: r.id, key: 'team_new_lead', idempotencyKey: `new_lead:${r.id}`, to: owner.phone, group: 'team', params: [firstName(owner.name), r.name, r.role, e?.score ? `${e.score}/10` : 'not scored', adminLink(`/candidates/${r.id}`)] });
     }
   }
 

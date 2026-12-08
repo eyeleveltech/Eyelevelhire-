@@ -16,7 +16,7 @@ export function ActivityPage() {
   const { can } = useAuth();
   const tabs = [
     { id: 'audit', label: 'Audit log', show: can('audit.read') },
-    { id: 'emails', label: 'Emails sent', show: can('settings.read') },
+    { id: 'emails', label: 'Emails & WhatsApp', show: can('settings.read') },
     { id: 'tasks', label: 'Background tasks', show: can('settings.read') },
   ].filter((t) => t.show);
   return (
@@ -299,7 +299,7 @@ function EmailsTab() {
             <thead>
               <tr>
                 <th>When</th>
-                <th>Email</th>
+                <th>Message</th>
                 <th>To</th>
                 <th>Status</th>
               </tr>
@@ -311,7 +311,7 @@ function EmailsTab() {
                     {fmtDateTime(m.sentAt ?? m.createdAt)}
                   </td>
                   <td style={{ verticalAlign: 'top' }}>
-                    <div className="small strong">{templateName(m.templateKey)}</div>
+                    <div className="small strong">{templateName(m.templateKey)}{m.channel === 'whatsapp' && <span className="channel-wa">WhatsApp</span>}</div>
                     <div className="sub ellipsis" style={{ maxWidth: 420 }} title={m.subject}>
                       {m.subject}
                     </div>

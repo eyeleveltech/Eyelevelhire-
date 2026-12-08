@@ -876,7 +876,7 @@ export function sampleEmail(key: TemplateKey, appUrl: string): { vars: Vars; dat
       { time: '10:00 AM to 11:00 AM', name: 'Priya Raman', role: 'Graphic Designer', phone: '9876543210', email: 'priya@example.com' },
       { time: '11:00 AM to 12:00 PM', name: 'Arun K', role: 'Video Editor', phone: '9123456780', email: '' },
     ],
-    secondaryLink: { href: `${appUrl.replace(/\/$/, '')}/admin/applications?owner=me`, text: 'My candidates' },
+    secondaryLink: { href: `${appUrl.replace(/\/$/, '')}/admin/candidates?owner=me`, text: 'My candidates' },
   };
   return { vars: base, data };
 }

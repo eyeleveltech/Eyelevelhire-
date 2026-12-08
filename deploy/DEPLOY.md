@@ -194,3 +194,44 @@ here with an HTTP Request node (POST this URL, header `X-Form-Secret: <FORM_SECR
 `payload` = the webhook's `payload` field, `resume` = the uploaded file as an n8n binary file, On Error: continue).
 n8n still sends its email; the inbox reader skips that email for applications that already arrived this way.
 Requests with the secret are not rate-limited (every applicant reaches the app from n8n's one address).
+
+## 9. WhatsApp (Meta WhatsApp Cloud API)
+
+WhatsApp is extra to email: when it is connected, a WhatsApp message goes out with the Tara link, the Tara reminders,
+the interview invitation, the booking confirmation, the morning-of reminder, and the team alerts (new lead to the job's
+recruiter, new booking to the interviewer). Each one has a switch in **Settings → Automation → WhatsApp**, and the master
+switch at the top of that page covers WhatsApp too. If a WhatsApp message fails, the email still goes and the
+application still moves on; the failure and Meta's reason show in **Activity → Emails & WhatsApp** and on the candidate's page.
+
+Numbers: candidates' numbers come from their application (or the one they type when booking); team members' from the
+**Team** page. Indian 10-digit numbers need no +91. A candidate with a phone number but no email address still gets the
+Tara link on WhatsApp.
+
+### One-time setup at Meta
+
+1. **business.facebook.com**: a Meta Business account for EyeLevel (verify the business when Meta asks; until then
+   sending is limited to 250 people a day).
+2. **developers.facebook.com → My apps → Create app → Business**, then add the **WhatsApp** product. This creates a
+   WhatsApp Business account and a free test number.
+3. **WhatsApp → API Setup → Add phone number**: the number candidates should see messages from. It must not be in use
+   on the WhatsApp phone app (or WhatsApp Business app); a fresh SIM or a number you move over is simplest. Set the
+   display name (Meta reviews it) and verify the number by SMS. Add a payment method in WhatsApp Manager
+   (Utility messages to India cost a little each; see Meta's pricing page).
+4. **A permanent token**: Business settings → Users → **System users → Add** (role Admin) → **Add assets**: the app
+   (full control) and the WhatsApp account (full control) → **Generate token** for the app, expiry **Never**, with
+   `whatsapp_business_messaging` and `whatsapp_business_management`. Copy it once; Meta never shows it again.
+   (The token on the API Setup page expires after 24 hours: fine for a first try, not for running.)
+5. **Templates**: WhatsApp only lets a business start a chat with a template Meta approved. The admin panel lists the 8
+   the app uses (**Settings → Integrations → WhatsApp → Templates to create**, with Copy buttons). In **WhatsApp
+   Manager → Message templates → Create**, for each: category **Utility**, language **English** (code `en`), the name
+   and body exactly as shown, and the sample values shown when Meta asks for examples. No header, footer or buttons.
+   Approval usually takes minutes to a few hours.
+
+### Connect it in the admin panel
+
+**Settings → Integrations → WhatsApp**: the **Phone number ID** (API Setup page, under the number; not the number
+itself), the permanent **Access token**, and the **Template language** (`en`, or `en_US` if you chose English (US)).
+**Save**, then **Test** (shows the business name and number). Then **Send a test message** to your own phone:
+`hello_world` first, then each of the 8 templates once they are approved; a template that is not approved yet says so.
+
+Nothing is sent to candidates while the master switch is off (before the cutover); test messages always go.

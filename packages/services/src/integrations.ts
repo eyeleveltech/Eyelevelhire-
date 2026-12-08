@@ -8,6 +8,7 @@ import { AnthropicAi } from './anthropic.ts';
 import { audit, type Actor } from './audit.ts';
 import { ElevenLabsVoice } from './elevenlabs.ts';
 import { GoogleClient } from './google.ts';
+import { WhatsAppCloud } from './whatsapp.ts';
 import type { OrgProviders, ProviderFactory, ServiceConfig } from './providers.ts';
 import { getSettings } from './settings.ts';
 import type { Db } from '@eyelevel/db';
@@ -18,7 +19,14 @@ export const elevenlabsConfig = z.object({
   agentId: z.string().trim().min(5).max(120),
   webhookSecret: z.string().trim().max(300).default(''),
 });
-export const INTEGRATION_KINDS = { anthropic: anthropicConfig, elevenlabs: elevenlabsConfig } as const;
+export const whatsappConfig = z.object({
+  phoneNumberId: z.string().trim().regex(/^\d{5,30}$/, 'The Phone number ID is a long number from WhatsApp > API Setup'),
+  accessToken: z.string().trim().min(20).max(1000),
+  /** The language the templates were approved in. */
+  language: z.string().trim().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, 'A language code such as en or en_US').default('en'),
+  apiVersion: z.string().trim().regex(/^v\d+\.\d+$/, 'Like v23.0').default('v23.0'),
+});
+export const INTEGRATION_KINDS = { anthropic: anthropicConfig, elevenlabs: elevenlabsConfig, whatsapp: whatsappConfig } as const;
 export type IntegrationKind = keyof typeof INTEGRATION_KINDS;
 export type IntegrationConfig<K extends IntegrationKind> = z.infer<(typeof INTEGRATION_KINDS)[K]>;
 
@@ -76,7 +84,7 @@ export const keyHint = (k: string) => (k.length > 8 ? `${k.slice(0, 6)}...${k.sl
 export function realProviders(db: Db, config: ServiceConfig): ProviderFactory {
   const googleCache = new Map<string, GoogleClient>();
   return async (orgId: string): Promise<OrgProviders> => {
-    const out: OrgProviders = { googleEmail: null, mailer: null, inbox: null, calendar: null, ai: null, voice: null };
+    const out: OrgProviders = { googleEmail: null, mailer: null, inbox: null, calendar: null, ai: null, voice: null, whatsapp: null };
     const [conn] = await db.select().from(inboxConnections).where(eq(inboxConnections.orgId, orgId));
     if (conn && conn.status === 'active' && config.google) {
       const cacheKey = `${orgId}:${conn.refreshTokenEnc}`;
@@ -96,6 +104,8 @@ export function realProviders(db: Db, config: ServiceConfig): ProviderFactory {
     if (ai) out.ai = new AnthropicAi(ai.apiKey);
     const voice = await readIntegration(db, config.masterKey, orgId, 'elevenlabs');
     if (voice) out.voice = new ElevenLabsVoice(voice.apiKey, voice.agentId);
+    const wa = await readIntegration(db, config.masterKey, orgId, 'whatsapp');
+    if (wa) out.whatsapp = new WhatsAppCloud(wa, wa.language);
     return out;
   };
 }

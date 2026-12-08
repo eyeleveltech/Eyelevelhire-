@@ -93,6 +93,15 @@ export interface Voice {
   getConversation(id: string): Promise<VoiceConversation>;
 }
 
+/** Meta's WhatsApp Cloud API: approved templates only (a business cannot start a chat with free text). */
+export interface WhatsApp {
+  /** Language code the templates were approved in ("en", "en_US"...). */
+  language: string;
+  sendTemplate(to: string, name: string, language: string, params: string[]): Promise<{ id: string }>;
+  /** The connected business number, e.g. "EyeLevel Growth Studio (+91 98765 43210)". Throws when the token or id is wrong. */
+  check(): Promise<string>;
+}
+
 export interface OrgProviders {
   /** The connected Google account (sends email, reads the hiring inbox, keeps the calendar). */
   googleEmail: string | null;
@@ -101,6 +110,7 @@ export interface OrgProviders {
   calendar: Calendar | null;
   ai: Ai | null;
   voice: Voice | null;
+  whatsapp: WhatsApp | null;
 }
 export type ProviderFactory = (orgId: string) => Promise<OrgProviders>;
 

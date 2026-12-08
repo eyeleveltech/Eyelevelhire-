@@ -1,9 +1,9 @@
-// Settings > Integrations: Google (Gmail + Calendar, connected with OAuth), Anthropic and ElevenLabs keys.
+// Settings > Integrations: Google (Gmail + Calendar, connected with OAuth), Anthropic and ElevenLabs keys, WhatsApp.
 // Keys are stored encrypted with MASTER_KEY and never sent back: the panel only sees a hint ("sk-ant...abcd").
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { newToken, safeEqual } from '@eyelevel/core';
+import { newToken, safeEqual, waPhone, WA_TEMPLATE_KEYS, WA_TEMPLATES } from '@eyelevel/core';
 import { inboxConnections, skippedMessages } from '@eyelevel/db';
 import {
   DEFAULT_GMAIL_QUERY,
@@ -22,7 +22,7 @@ import { audit } from '../services/audit.ts';
 import { badRequest, notFound } from '../errors.ts';
 
 const STATE_COOKIE = 'el_google_state';
-const kindParam = z.object({ kind: z.enum(['google', 'anthropic', 'elevenlabs']) });
+const kindParam = z.object({ kind: z.enum(['google', 'anthropic', 'elevenlabs', 'whatsapp']) });
 
 export async function integrationRoutes(app: FastifyInstance) {
   const deps = app.deps;
@@ -35,6 +35,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const [conn] = await db.select().from(inboxConnections).where(eq(inboxConnections.orgId, orgId));
     const ai = await readIntegration(db, deps.config.masterKey, orgId, 'anthropic');
     const voice = await readIntegration(db, deps.config.masterKey, orgId, 'elevenlabs');
+    const wa = await readIntegration(db, deps.config.masterKey, orgId, 'whatsapp');
     const settings = await getSettings(db, orgId);
     return {
       emailsEnabled: settings.automation.emailsEnabled,
@@ -57,6 +58,15 @@ export async function integrationRoutes(app: FastifyInstance) {
         webhookSecretSet: !!voice?.webhookSecret,
         webhookUrl: `${deps.config.appUrl}/v1/hooks/elevenlabs`,
       },
+      whatsapp: {
+        connected: !!wa,
+        phoneNumberId: wa?.phoneNumberId ?? null,
+        tokenHint: wa ? keyHint(wa.accessToken) : null,
+        language: wa?.language ?? 'en',
+        apiVersion: wa?.apiVersion ?? 'v23.0',
+        // the texts to create in WhatsApp Manager, word for word
+        templates: WA_TEMPLATE_KEYS.map((key) => ({ key, ...WA_TEMPLATES[key] })),
+      },
     };
   });
 
@@ -78,6 +88,41 @@ export async function integrationRoutes(app: FastifyInstance) {
       webhookSecret: body.webhookSecret ?? old?.webhookSecret ?? '',
     });
     return { connected: true, keyHint: keyHint(v.apiKey), agentId: v.agentId, webhookSecretSet: !!v.webhookSecret };
+  });
+
+  // The token may be left empty to keep the saved one.
+  app.put('/integrations/whatsapp', { preHandler: requirePermission('integrations.write') }, async (req) => {
+    const actor = actorOf(req);
+    const body = z
+      .object({ phoneNumberId: z.string().trim().max(40), accessToken: z.string().trim().max(1000).optional(), language: z.string().trim().max(10).optional(), apiVersion: z.string().trim().max(10).optional() })
+      .parse(req.body);
+    const old = await readIntegration(db, deps.config.masterKey, actor.orgId, 'whatsapp');
+    const v = await saveIntegration(db, actor, deps.config.masterKey, 'whatsapp', {
+      phoneNumberId: body.phoneNumberId,
+      accessToken: body.accessToken || old?.accessToken || '',
+      language: body.language || old?.language || undefined,
+      apiVersion: body.apiVersion || old?.apiVersion || undefined,
+    });
+    return { connected: true, tokenHint: keyHint(v.accessToken), phoneNumberId: v.phoneNumberId, language: v.language };
+  });
+
+  // A real WhatsApp message to a number the admin types: "hello_world" (every new WhatsApp account has it) or one
+  // of our templates filled with its sample values, to check that it is approved.
+  app.post('/integrations/whatsapp/send-test', { preHandler: requirePermission('integrations.write'), config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const actor = actorOf(req);
+    const body = z.object({ to: z.string().trim().min(5).max(30), template: z.enum(['hello_world', ...WA_TEMPLATE_KEYS]).default('hello_world') }).parse(req.body);
+    const to = waPhone(body.to);
+    if (!to) throw badRequest('Enter a mobile number, for example 98765 43210 or +44 7700 900123.');
+    const p = await deps.providers(actor.orgId);
+    if (!p.whatsapp) throw badRequest('Connect WhatsApp first.');
+    const t = body.template === 'hello_world' ? null : WA_TEMPLATES[body.template];
+    try {
+      await p.whatsapp.sendTemplate(to, t ? t.name : 'hello_world', t ? p.whatsapp.language : 'en_US', t ? [...t.example] : []);
+    } catch (err) {
+      return { ok: false, message: (err as Error).message.slice(0, 400) };
+    }
+    await audit(db, actor, 'integration.whatsapp_test', { type: 'integration', id: 'whatsapp' }, null, { template: body.template });
+    return { ok: true, message: `Sent "${t ? t.name : 'hello_world'}" to +${to}. It should arrive within a minute.` };
   });
 
   app.delete<{ Params: { kind: string } }>('/integrations/:kind', { preHandler: requirePermission('integrations.write') }, async (req) => {
@@ -144,6 +189,10 @@ export async function integrationRoutes(app: FastifyInstance) {
         const s = await getSettings(db, orgId);
         const r = await p.ai.complete({ model: s.ai.model, system: 'Reply with the word OK.', user: 'Test', maxTokens: 10 });
         return { ok: true, message: `The key works (model ${r.model}).` };
+      }
+      if (kind === 'whatsapp') {
+        if (!p.whatsapp) return { ok: false, message: 'WhatsApp is not connected.' };
+        return { ok: true, message: `Connected to ${await p.whatsapp.check()}.` };
       }
       if (!p.voice) return { ok: false, message: 'No ElevenLabs key saved.' };
       await p.voice.signedUrl();

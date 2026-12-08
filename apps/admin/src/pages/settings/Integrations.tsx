@@ -1,15 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, Inbox, Mail, Mic, RefreshCw, RotateCcw } from 'lucide-react';
+import { Bot, Inbox, Mail, MessageCircle, Mic, RefreshCw, RotateCcw } from 'lucide-react';
 import { api, ApiError } from '../../api/client.ts';
 import type { IntakeResult, Integrations, SkippedMessage } from '../../api/types.ts';
 import { useAuth } from '../../auth.tsx';
-import { Alert, Badge, Button, Confirm, CopyField, Empty, ErrorNote, Panel, SkeletonBlock, TextArea, TextField, useToast } from '../../components/ui.tsx';
+import { Alert, Badge, Button, Confirm, CopyButton, CopyField, Empty, ErrorNote, Panel, SelectField, SkeletonBlock, TextArea, TextField, useToast } from '../../components/ui.tsx';
 import { fmtAgo, fmtDateTime, fmtShortDate, usdExact } from '../../lib/format.ts';
 import { SectionHead } from './SettingsLayout.tsx';
 
-type Kind = 'google' | 'anthropic' | 'elevenlabs';
+type Kind = 'google' | 'anthropic' | 'elevenlabs' | 'whatsapp';
 
 function useIntegrations() {
   return useQuery({ queryKey: ['integrations'], queryFn: () => api.get<Integrations>('/integrations') });
@@ -55,6 +55,7 @@ export function IntegrationsPage() {
           <IntakePanel connected={d.google.connected} />
           <AnthropicCard a={d.anthropic} />
           <ElevenLabsCard v={d.elevenlabs} />
+          <WhatsAppCard w={d.whatsapp} emailsOn={d.emailsEnabled} />
           <SkippedPanel />
         </div>
       )}
@@ -441,6 +442,140 @@ function ElevenLabsCard({ v }: { v: Integrations['elevenlabs'] }) {
       </div>
       <Confirm open={confirm} title="Remove ElevenLabs?" confirmLabel="Remove" danger busy={remove.isPending} onClose={() => setConfirm(false)} onConfirm={() => remove.mutate(undefined, { onSuccess: () => setConfirm(false) })}>
         <p>Candidates will not be able to talk to Tara until it is connected again.</p>
+      </Confirm>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- WhatsApp
+function WhatsAppCard({ w, emailsOn }: { w: Integrations['whatsapp']; emailsOn: boolean }) {
+  const { can } = useAuth();
+  const write = can('integrations.write');
+  const toast = useToast();
+  const inv = useInvalidate();
+  const test = useTest('whatsapp');
+  const remove = useRemove('whatsapp', 'WhatsApp');
+  const [phoneId, setPhoneId] = useState(w.phoneNumberId ?? '');
+  const [token, setToken] = useState('');
+  const [language, setLanguage] = useState(w.language);
+  const [confirm, setConfirm] = useState(false);
+  const [testTo, setTestTo] = useState('');
+  const [testTemplate, setTestTemplate] = useState('hello_world');
+  useEffect(() => setPhoneId(w.phoneNumberId ?? ''), [w.phoneNumberId]);
+  useEffect(() => setLanguage(w.language), [w.language]);
+  const save = useMutation({
+    mutationFn: () => api.put('/integrations/whatsapp', { phoneNumberId: phoneId.trim(), accessToken: token.trim() || undefined, language: language.trim() || undefined }),
+    onSuccess: () => {
+      setToken('');
+      toast('WhatsApp settings saved. Press Test to check them.');
+      inv();
+    },
+  });
+  const sendTest = useMutation({
+    mutationFn: () => api.post<{ ok: boolean; message: string }>('/integrations/whatsapp/send-test', { to: testTo.trim(), template: testTemplate }),
+    onSuccess: (r) => toast(r.message, r.ok ? 'ok' : 'error'),
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const err = save.error instanceof ApiError ? save.error : null;
+  const changed = !!token.trim() || phoneId.trim() !== (w.phoneNumberId ?? '') || language.trim() !== w.language;
+  return (
+    <section className="panel" aria-label="WhatsApp">
+      <CardHead icon={<MessageCircle />} title="WhatsApp (Meta Cloud API)" status={w.connected ? <Badge tone="ok">Connected</Badge> : <Badge tone="warn">Not connected</Badge>}>
+        Sends a WhatsApp message alongside the Tara link, reminders, interview booking emails and team alerts. Choose which in Settings › Automation.
+      </CardHead>
+      <div className="panel-body stack">
+        {w.connected && !emailsOn && <Alert tone="info">Connected, but the master switch in Settings › Automation is off, so nothing is sent yet (only test messages below).</Alert>}
+        <div className="form-grid">
+          <TextField label="Phone number ID" value={phoneId} readOnly={!write} onChange={(e) => setPhoneId(e.target.value)} placeholder="1234567890…" hint="Meta app › WhatsApp › API Setup. Not the phone number itself." error={err?.field('phoneNumberId')} />
+          <TextField
+            label="Access token"
+            type="password"
+            autoComplete="off"
+            value={token}
+            readOnly={!write}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder={w.tokenHint ? `Saved: ${w.tokenHint}` : 'EAAG…'}
+            hint={w.connected ? 'Leave blank to keep the saved token.' : 'A permanent System User token (the API Setup one expires in 24 hours).'}
+            error={err?.field('accessToken')}
+          />
+          <TextField label="Template language" value={language} readOnly={!write} onChange={(e) => setLanguage(e.target.value)} placeholder="en" hint="The language you chose for the templates: en for English, en_US for English (US)." error={err?.field('language')} />
+        </div>
+        {write && (
+          <div className="btn-group">
+            <Button variant="primary" disabled={!changed || phoneId.trim().length < 5 || (!w.connected && token.trim().length < 20)} loading={save.isPending} onClick={() => save.mutate()}>
+              Save
+            </Button>
+            {w.connected && (
+              <Button loading={test.isPending} onClick={() => test.mutate()}>
+                Test
+              </Button>
+            )}
+            {w.connected && (
+              <Button variant="danger" onClick={() => setConfirm(true)}>
+                Remove
+              </Button>
+            )}
+          </div>
+        )}
+        {err && !err.issues.length && <ErrorNote error={err} />}
+        <ErrorNote error={remove.error} />
+
+        {w.connected && write && (
+          <div className="stack" style={{ gap: 8 }}>
+            <h3 className="small strong" style={{ margin: 0 }}>Send a test message</h3>
+            <div className="form-grid">
+              <TextField label="To (mobile number)" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="98765 43210" hint="Indian numbers need no +91. With a Meta test number, only numbers on its allowed list receive it." />
+              <SelectField label="Message" value={testTemplate} onChange={(e) => setTestTemplate(e.target.value)} hint="hello_world comes with every new WhatsApp account. The others show whether Meta has approved yours.">
+                <option value="hello_world">hello_world (Meta's sample)</option>
+                {w.templates.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.name}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+            <div>
+              <Button loading={sendTest.isPending} disabled={testTo.trim().length < 8} onClick={() => sendTest.mutate()}>
+                Send test
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <details>
+          <summary className="small strong" style={{ cursor: 'pointer' }}>
+            Templates to create in WhatsApp Manager ({w.templates.length})
+          </summary>
+          <p className="small muted">
+            WhatsApp only lets a business start a chat with a template Meta has approved. In WhatsApp Manager › Message templates, create each one below: category <b>Utility</b>, language as above, the name and body exactly as shown (copy them), and the sample values when Meta asks. Approval usually takes minutes to a few hours. A message whose template is not approved yet fails and shows why in Activity › Emails & WhatsApp; the email still goes.
+          </p>
+          <div className="wa-templates">
+            {w.templates.map((t) => (
+              <div key={t.key} className="wa-template">
+                <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                  <span className="wa-name">{t.name}</span>
+                  <CopyButton text={t.name} label="Copy name" />
+                </div>
+                <div className="sub">{t.when}</div>
+                <p className="wa-body">{t.body}</p>
+                <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+                  <span className="sub">
+                    {t.params.map((p, i) => (
+                      <span key={i}>
+                        {`{{${i + 1}}}`} {p}: <i>{t.example[i]}</i>
+                        {i < t.params.length - 1 ? ' · ' : ''}
+                      </span>
+                    ))}
+                  </span>
+                  <CopyButton text={t.body} label="Copy body" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </details>
+      </div>
+      <Confirm open={confirm} title="Remove WhatsApp?" confirmLabel="Remove" danger busy={remove.isPending} onClose={() => setConfirm(false)} onConfirm={() => remove.mutate(undefined, { onSuccess: () => setConfirm(false) })}>
+        <p>No more WhatsApp messages will be sent. Emails are not affected.</p>
       </Confirm>
     </section>
   );

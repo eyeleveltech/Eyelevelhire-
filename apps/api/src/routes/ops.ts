@@ -16,7 +16,7 @@ import {
   tasks,
   users,
 } from '@eyelevel/db';
-import { READABLE_CV, cvText, getSettings, mintLink, monthSpendUsd, resendEmail, slotOverview } from '@eyelevel/services';
+import { READABLE_CV, cvText, getSettings, mintLink, monthSpendUsd, resendEmail, resendMessage, slotOverview } from '@eyelevel/services';
 import { actorOf, auth, requirePermission } from '../app.ts';
 import { audit } from '../services/audit.ts';
 import { badRequest, notFound } from '../errors.ts';
@@ -122,7 +122,7 @@ export async function opsRoutes(app: FastifyInstance) {
       .object({ status: z.enum(['queued', 'sent', 'failed', 'skipped']).optional(), template: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(200).default(100), offset: z.coerce.number().int().min(0).default(0) })
       .parse(req.query);
     const rows = await db
-      .select({ id: messages.id, applicationId: messages.applicationId, templateKey: messages.templateKey, toAddress: messages.toAddress, cc: messages.cc, subject: messages.subject, status: messages.status, error: messages.error, sentAt: messages.sentAt, createdAt: messages.createdAt, candidate: candidates.name })
+      .select({ id: messages.id, channel: messages.channel, applicationId: messages.applicationId, templateKey: messages.templateKey, toAddress: messages.toAddress, cc: messages.cc, subject: messages.subject, status: messages.status, error: messages.error, sentAt: messages.sentAt, createdAt: messages.createdAt, candidate: candidates.name })
       .from(messages)
       .leftJoin(applications, eq(applications.id, messages.applicationId))
       .leftJoin(candidates, eq(candidates.id, applications.candidateId))
@@ -223,8 +223,9 @@ export async function opsRoutes(app: FastifyInstance) {
   // ---- "send again" ----
   app.post<{ Params: { id: string } }>('/applications/:id/resend', { preHandler: requirePermission('applications.write'), config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const body = z.object({ kind: z.enum(['screening_link', 'invitation', 'confirmation']) }).parse(req.body);
-    const outcome = await resendEmail(deps, actorOf(req), z.string().uuid().parse(req.params.id), body.kind);
-    return { outcome, message: outcome === 'skipped' ? 'Emails are switched off (Settings > Automation), so nothing was sent.' : 'Sent.' };
+    const r = await resendEmail(deps, actorOf(req), z.string().uuid().parse(req.params.id), body.kind);
+    const m = resendMessage(r);
+    return { outcome: m.ok ? 'sent' : 'skipped', email: r.email, whatsapp: r.whatsapp, message: m.message };
   });
 
 }

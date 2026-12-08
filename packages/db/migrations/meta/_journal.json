@@ -8,6 +8,13 @@
       "when": 1796457944284,
       "tag": "0000_whole_owl",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796708854067,
+      "tag": "0001_slimy_mojo",
+      "breakpoints": true
     }
   ]
 }
