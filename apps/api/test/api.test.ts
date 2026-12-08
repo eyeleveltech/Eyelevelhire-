@@ -234,3 +234,30 @@ describe('applications', () => {
     expect((await iv.get(`/v1/applications/${appId}`)).statusCode).toBe(404);
   });
 });
+
+describe('bulk reject', () => {
+  it('rejects several candidates at once and reports the ones that cannot move', async () => {
+    const add = async (name: string, phone: string) => (await owner.post('/v1/applications', { name, phone, roleApplied: 'Graphic Designer' })).json().id as string;
+    const a = await add('Bulk One', '90000 00001');
+    const b = await add('Bulk Two', '90000 00002');
+    const c = await add('Bulk Three', '90000 00003');
+    await owner.post(`/v1/applications/${c}/stage`, { to: 'rejected' });
+
+    const res = await owner.post('/v1/applications/bulk/stage', { ids: [a, b, c, a], to: 'rejected', reason: 'No portfolio' });
+    expect(res.statusCode).toBe(200);
+    const r = res.json();
+    expect(r.moved).toBe(2);
+    expect(r.skipped.map((s: { id: string }) => s.id)).toEqual([c]);
+
+    const da = (await owner.get(`/v1/applications/${a}`)).json();
+    expect(da.stage).toBe('rejected');
+    expect(da.history.at(-1)).toMatchObject({ toStage: 'rejected', reason: 'No portfolio' });
+    expect((await owner.get(`/v1/applications/${b}`)).json().stage).toBe('rejected');
+  });
+
+  it('refuses an empty or oversized selection', async () => {
+    expect((await owner.post('/v1/applications/bulk/stage', { ids: [], to: 'rejected' })).statusCode).toBe(400);
+    const many = Array.from({ length: 201 }, () => crypto.randomUUID());
+    expect((await owner.post('/v1/applications/bulk/stage', { ids: many, to: 'rejected' })).statusCode).toBe(400);
+  });
+});

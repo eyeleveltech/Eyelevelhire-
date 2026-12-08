@@ -46,6 +46,7 @@ const createBody = z.object({
 });
 
 const stageBody = z.object({ to: z.enum(STAGES), reason: z.string().max(500).default('') });
+const bulkStageBody = z.object({ ids: z.array(z.string().uuid()).min(1).max(200), to: z.enum(STAGES), reason: z.string().max(500).default('') });
 const noteBody = z.object({ body: z.string().trim().min(1).max(5000) });
 const patchBody = z
   .object({
@@ -221,6 +222,26 @@ export async function applicationRoutes(app: FastifyInstance) {
     await loadOwn(req, id);
     const body = stageBody.parse(req.body);
     return moveStage(db, actorOf(req), id, body.to, body.reason);
+  });
+
+  // Several candidates at once (e.g. "Reject selected" on the list). Each moves on its own, by the same rules as
+  // one at a time; the ones that cannot make this move (already closed, another stage) are reported, not changed.
+  app.post('/applications/bulk/stage', { preHandler: requirePermission('applications.write') }, async (req) => {
+    const body = bulkStageBody.parse(req.body);
+    const actor = actorOf(req);
+    const ids = [...new Set(body.ids)];
+    const moved: string[] = [];
+    const skipped: { id: string; reason: string }[] = [];
+    for (const id of ids) {
+      try {
+        await loadOwn(req, id);
+        await moveStage(db, actor, id, body.to, body.reason);
+        moved.push(id);
+      } catch (err) {
+        skipped.push({ id, reason: err instanceof Error ? err.message : 'Could not be moved' });
+      }
+    }
+    return { moved: moved.length, skipped };
   });
 
   app.post<{ Params: { id: string } }>('/applications/:id/notes', { preHandler: requirePermission('applications.write') }, async (req, reply) => {

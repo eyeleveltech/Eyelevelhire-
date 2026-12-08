@@ -1,18 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, UserSquare2 } from 'lucide-react';
+import { Plus, Search, UserSquare2, X } from 'lucide-react';
 import { api, ApiError } from '../api/client.ts';
 import { useMembers, usePositions } from '../api/hooks.ts';
 import { CLOSED_STAGES, STAGES, type ApplicationListItem, type Page, type Stage } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
-import { Button, Empty, ErrorNote, Modal, PageHead, Pager, Panel, Score, SelectField, SkeletonRows, StageBadge, TextField } from '../components/ui.tsx';
+import { Button, Confirm, Empty, ErrorNote, Modal, PageHead, Pager, Panel, Score, SelectField, SkeletonRows, StageBadge, TextArea, TextField, useToast } from '../components/ui.tsx';
 import { fmtAgo, fmtPhone, fmtShortDate } from '../lib/format.ts';
 import { SOURCE_LABEL, STAGE_LABEL } from '../lib/labels.ts';
 
 const LIMIT = 50;
 const OPEN_STAGES = STAGES.filter((s) => !CLOSED_STAGES.has(s));
 const CLOSED = STAGES.filter((s) => CLOSED_STAGES.has(s));
+/** Open stages a candidate can be rejected from (after the interview it is "Not selected" instead). */
+const canReject = (s: string) => !CLOSED_STAGES.has(s as Stage) && s !== 'interviewed';
 
 export function CandidatesPage() {
   const { can, me } = useAuth();
@@ -53,6 +55,22 @@ export function CandidatesPage() {
   });
   const items = list.data?.items ?? [];
   const filtered = !!(stage || positionId || owner || q);
+
+  // selection for bulk actions: only rows on this page; cleared when the filters or the page change
+  const bulk = can('applications.write');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [rejecting, setRejecting] = useState(false);
+  useEffect(() => setPicked(new Set()), [stageParam, positionId, owner, q, offset]);
+  const pickable = items.filter((a) => canReject(a.stage));
+  const allPicked = pickable.length > 0 && pickable.every((a) => picked.has(a.id));
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(pickable.map((a) => a.id)));
 
   return (
     <div className="page">
@@ -168,10 +186,30 @@ export function CandidatesPage() {
           )
         ) : (
           <div className="table-wrap" aria-busy={list.isFetching}>
+            {bulk && picked.size > 0 && (
+              <div className="bulkbar" role="region" aria-label="Selected candidates">
+                <b>{picked.size} selected</b>
+                <Button variant="danger-solid" size="sm" onClick={() => setRejecting(true)}>
+                  Reject {picked.size === 1 ? 'candidate' : `${picked.size} candidates`}
+                </Button>
+                <Button variant="ghost" size="sm" icon={<X />} onClick={() => setPicked(new Set())}>
+                  Clear
+                </Button>
+              </div>
+            )}
             <table className="table cards">
               <thead>
                 <tr>
-                  <th>Candidate</th>
+                  <th>
+                    {bulk && pickable.length > 0 ? (
+                      <label className="pick">
+                        <input type="checkbox" checked={allPicked} onChange={toggleAll} aria-label="Select all on this page" />
+                        Candidate
+                      </label>
+                    ) : (
+                      'Candidate'
+                    )}
+                  </th>
                   <th>Role</th>
                   <th>Stage</th>
                   <th>AI score</th>
@@ -181,13 +219,29 @@ export function CandidatesPage() {
               </thead>
               <tbody>
                 {items.map((a) => (
-                  <tr key={a.id} className="click" onClick={(e) => !(e.target as HTMLElement).closest('a') && nav(`/candidates/${a.id}`)}>
+                  <tr key={a.id} className={picked.has(a.id) ? 'click picked' : 'click'} onClick={(e) => !(e.target as HTMLElement).closest('a, .pick-box') && nav(`/candidates/${a.id}`)}>
                     <td>
-                      <Link className="name" to={`/candidates/${a.id}`}>
-                        {a.candidate.name || 'No name'}
-                      </Link>
-                      <div className="sub ellipsis" style={{ maxWidth: 280 }}>
-                        {[a.candidate.email, fmtPhone(a.candidate.phone), a.candidate.city].filter(Boolean).join(' · ')}
+                      <div className={bulk ? 'pick' : undefined}>
+                        {bulk && (
+                          <span className="pick-box">
+                            <input
+                              type="checkbox"
+                              checked={picked.has(a.id)}
+                              disabled={!canReject(a.stage)}
+                              title={canReject(a.stage) ? undefined : 'Already closed'}
+                              onChange={() => toggle(a.id)}
+                              aria-label={`Select ${a.candidate.name || 'candidate'}`}
+                            />
+                          </span>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <Link className="name" to={`/candidates/${a.id}`}>
+                            {a.candidate.name || 'No name'}
+                          </Link>
+                          <div className="sub ellipsis" style={{ maxWidth: 280 }}>
+                            {[a.candidate.email, fmtPhone(a.candidate.phone), a.candidate.city].filter(Boolean).join(' · ')}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td>
@@ -215,7 +269,36 @@ export function CandidatesPage() {
         <Pager offset={offset} limit={LIMIT} count={items.length} nextOffset={list.data?.nextOffset ?? null} onChange={(o) => set({ offset: o ? String(o) : '' })} />
       </Panel>
       <AddCandidate open={adding} onClose={() => setAdding(false)} />
+      <BulkReject ids={[...picked]} open={rejecting} onClose={() => setRejecting(false)} onDone={() => setPicked(new Set())} />
     </div>
+  );
+}
+
+function BulkReject({ ids, open, onClose, onDone }: { ids: string[]; open: boolean; onClose: () => void; onDone: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [reason, setReason] = useState('');
+  const m = useMutation({
+    mutationFn: () => api.post<{ moved: number; skipped: { id: string; reason: string }[] }>('/applications/bulk/stage', { ids, to: 'rejected', reason: reason.trim() }),
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: ['applications'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
+      const n = r.moved;
+      toast(r.skipped.length ? `${n} rejected. ${r.skipped.length} could not be changed (moved on since).` : `${n} ${n === 1 ? 'candidate' : 'candidates'} rejected.`, r.skipped.length && !n ? 'error' : 'ok');
+      setReason('');
+      onDone();
+      onClose();
+    },
+  });
+  const n = ids.length;
+  return (
+    <Confirm open={open} title={`Reject ${n} ${n === 1 ? 'candidate' : 'candidates'}?`} confirmLabel={`Reject ${n}`} danger busy={m.isPending} onConfirm={() => m.mutate()} onClose={onClose}>
+      <div className="stack">
+        <p>They move to Rejected. No email is sent to them. You can reopen anyone later from their page.</p>
+        {m.error && <ErrorNote error={m.error} />}
+        <TextArea label="Reason" optional rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. No portfolio, not relevant experience" hint="Saved in each candidate's history." />
+      </div>
+    </Confirm>
   );
 }
 

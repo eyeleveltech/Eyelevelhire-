@@ -380,6 +380,17 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .table .actions { text-align: right; white-space: nowrap; }
 .table.compact td { padding: 8px 12px; }
 .table.compact th { padding: 8px 12px; }
+.table .pick { display: flex; align-items: flex-start; gap: 12px; }
+.table th .pick { align-items: center; font: inherit; cursor: pointer; }
+.table .pick input, .table .pick-box input { width: 17px; height: 17px; margin: 2px 0 0; accent-color: var(--forest); flex: none; cursor: pointer; }
+.table .pick-box { display: flex; padding: 2px; margin: -2px; }
+.table .pick input:disabled { cursor: not-allowed; opacity: 0.35; }
+.table tbody tr.picked { background: var(--lime-2); }
+.table tbody tr.picked:hover { background: #dcecb7; }
+.bulkbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: var(--forest); color: #fff; }
+.bulkbar b { font-weight: 600; margin-right: auto; }
+.bulkbar .btn-ghost { color: #fff; }
+.bulkbar .btn-ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
 /* phones: each row becomes a small card instead of a sideways-scrolling table */
 @media (max-width: 640px) {
   .table.cards thead { display: none; }
