@@ -20,10 +20,10 @@ import {
   Upload,
   UserCheck,
 } from 'lucide-react';
-import { api } from '../api/client.ts';
+import { ApiError, api } from '../api/client.ts';
 import { useMembers, useNameOf, usePositions } from '../api/hooks.ts';
 import { CLOSED_STAGES, type ApplicationDetail, type Booking, type Evaluation, type SlotRow, type Stage } from '../api/types.ts';
-import { useAuth } from '../auth.tsx';
+import { useAuth, useMe } from '../auth.tsx';
 import { FeedbackBlock } from '../components/Feedback.tsx';
 import {
   Alert,
@@ -84,6 +84,7 @@ const PROFILE_LABEL: Record<string, string> = {
 
 export function CandidatePage() {
   const { id = '' } = useParams();
+  const me = useMe();
   const q = useQuery({ queryKey: ['application', id], queryFn: () => api.get<ApplicationDetail>(`/applications/${id}`) });
   const a = q.data;
 
@@ -96,7 +97,13 @@ export function CandidatePage() {
       <Link to="/candidates" className="back">
         <ArrowLeft /> Candidates
       </Link>
-      {q.error ? (
+      {q.error instanceof ApiError && q.error.status === 404 && (me.role === 'recruiter' || me.role === 'interviewer') ? (
+        <Empty title="This candidate is not shared with you">
+          {me.role === 'recruiter'
+            ? 'Team leaders see a candidate when it is assigned to them and the AI recommends it (Proceed) or HR shortlists it. Ask HR to shortlist it or assign it to you if you should see it.'
+            : 'Interviewers see the candidates they are booked to interview. Ask HR if you should see this one.'}
+        </Empty>
+      ) : q.error ? (
         <ErrorNote error={q.error} title="Could not open this candidate" />
       ) : !a ? (
         <DetailSkeleton />

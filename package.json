@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:generate": "pnpm --filter @eyelevel/db generate",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "why-hidden": "pnpm --filter @eyelevel/api exec tsx scripts/why-hidden.ts"
   },
   "devDependencies": {
     "@eyelevel/core": "workspace:*",
