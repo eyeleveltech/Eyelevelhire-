@@ -9,6 +9,7 @@ import { ChangePasswordPage } from './pages/ChangePassword.tsx';
 import { DashboardPage } from './pages/Dashboard.tsx';
 import { CandidatesPage } from './pages/Candidates.tsx';
 import { CandidatePage } from './pages/CandidateDetail.tsx';
+import { ReviewPage } from './pages/Review.tsx';
 import { InterviewsPage } from './pages/Interviews.tsx';
 import { JobsPage } from './pages/Jobs.tsx';
 import { TeamPage } from './pages/Team.tsx';
@@ -72,6 +73,7 @@ export function App() {
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="candidates" element={<Gate perm="applications.read"><CandidatesPage /></Gate>} />
         <Route path="candidates/:id" element={<Gate perm="applications.read"><CandidatePage /></Gate>} />
+        <Route path="review" element={<Gate perm="applications.write"><ReviewPage /></Gate>} />
         {/* team emails sent before Dec 2026 linked to /applications */}
         <Route path="applications" element={<ToCandidates />} />
         <Route path="applications/:id" element={<ToCandidates />} />

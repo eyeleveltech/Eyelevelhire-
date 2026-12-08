@@ -16,6 +16,7 @@ function greeting() {
 
 export function DashboardPage() {
   const me = useMe();
+  const { can } = useAuth();
   const q = useDashboard();
   const d = q.data;
   return (
@@ -33,7 +34,7 @@ export function DashboardPage() {
             <span>
               <b>{num(d.newThisWeek)}</b> new this week
             </span>
-            <Link to="/candidates?stage=ai_scored">
+            <Link to={can('applications.write') ? '/review' : '/candidates?stage=ai_scored'}>
               <b>{num(d.needsReview)}</b> waiting for your review
             </Link>
           </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, UserSquare2, X } from 'lucide-react';
+import { ListChecks, Plus, Search, UserSquare2, X } from 'lucide-react';
 import { api, ApiError } from '../api/client.ts';
 import { useMembers, usePositions } from '../api/hooks.ts';
 import { CLOSED_STAGES, STAGES, type ApplicationListItem, type Page, type Stage } from '../api/types.ts';
@@ -85,9 +85,14 @@ export function CandidatesPage() {
         }
         actions={
           can('applications.write') && (
-            <Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>
-              Add candidate
-            </Button>
+            <>
+              <Link to={positionId ? `/review?positionId=${positionId}` : '/review'} className="btn btn-secondary">
+                <ListChecks /> Quick review
+              </Link>
+              <Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>
+                Add candidate
+              </Button>
+            </>
           )
         }
       />

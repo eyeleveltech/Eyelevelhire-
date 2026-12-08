@@ -47,7 +47,7 @@ import {
 import { fileSize, fmtAgo, fmtDateTime, fmtDay, fmtPhone, fmtShortDate, fmtTime, humanKey, show, usdExact } from '../lib/format.ts';
 import { BOOKING_LABEL, MESSAGE_LABEL, REC_LABEL, SCREENING_LABEL, SOURCE_LABEL, STAGE_ACTION, STAGE_HINT, STAGE_LABEL, templateName } from '../lib/labels.ts';
 
-const PROFILE_ORDER = [
+export const PROFILE_ORDER = [
   'totalExperienceYears',
   'experience',
   'currentCompany',
@@ -501,7 +501,7 @@ function Points({ text }: { text: string }) {
   );
 }
 
-function EvalView({ e }: { e: Evaluation }) {
+export function EvalView({ e }: { e: Evaluation }) {
   const rec = e.recommendation;
   return (
     <div className="stack">
@@ -729,7 +729,7 @@ function InterviewsPanel({ a, activeBooking }: { a: ApplicationDetail; activeBoo
 }
 
 // ---------------------------------------------------------------- Tara
-function KeyValues({ obj, order }: { obj: Record<string, unknown>; order?: string[] }) {
+export function KeyValues({ obj, order }: { obj: Record<string, unknown>; order?: string[] }) {
   const keys = Object.keys(obj).filter((k) => show(obj[k]) !== '');
   if (order) keys.sort((x, y) => (order.indexOf(x) + 1 || 99) - (order.indexOf(y) + 1 || 99));
   if (!keys.length) return <p className="muted small">Nothing recorded.</p>;

@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   KeyRound,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Menu,
   Settings,
@@ -32,6 +33,7 @@ export function useDashboard() {
 const SECTION_TITLE: Record<string, string> = {
   dashboard: 'Dashboard',
   candidates: 'Candidates',
+  review: 'Quick review',
   interviews: 'Interviews',
   jobs: 'Jobs',
   team: 'Team',
@@ -66,7 +68,8 @@ export function Layout() {
       title: 'Hiring',
       items: [
         { to: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard />, show: !isInterviewer },
-        { to: '/candidates', label: 'Candidates', icon: <UserSquare2 />, show: can('applications.read'), count: isInterviewer ? undefined : dash.data?.needsReview || undefined },
+        { to: '/review', label: 'Quick review', icon: <ListChecks />, show: can('applications.write'), count: dash.data?.needsReview || undefined },
+        { to: '/candidates', label: 'Candidates', icon: <UserSquare2 />, show: can('applications.read'), count: isInterviewer || can('applications.write') ? undefined : dash.data?.needsReview || undefined },
         { to: '/interviews', label: 'Interviews', icon: <CalendarDays />, show: can('applications.read') },
         { to: '/jobs', label: 'Jobs', icon: <Briefcase />, show: can('positions.read') },
       ],
