@@ -1,5 +1,5 @@
-// A team leader (recruiter) is suggested only the candidates for their own jobs that the AI recommends (Proceed),
-// plus any HR shortlists for them by hand. Low scores stay with HR: not in their list, their dashboard, their alerts.
+// A team leader (recruiter) sees every candidate assigned to them, whatever the AI score, but not other teams'.
+// Their new-candidate alerts (email and WhatsApp) go only for the candidates the AI recommends (Proceed).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { aiEvaluations, memberships, openDatabase, positions, queue, users, type Database } from '@eyelevel/db';
@@ -90,30 +90,30 @@ afterAll(async () => {
 });
 
 describe('what a team leader sees', () => {
-  it('only their own jobs\' candidates the AI recommends, plus the ones HR shortlisted for them', async () => {
+  it('every candidate assigned to them, whatever the AI said; not other teams\' candidates', async () => {
     const t = await login('thanujaa@example.com', 'leader-password-1');
     const list = (await t.get('/applications?limit=100')).json();
-    expect(list.items.map((i: { candidate: { name: string } }) => i.candidate.name).sort()).toEqual(['Divya Rao', 'Priya Kumar']);
+    expect(list.items.map((i: { candidate: { name: string } }) => i.candidate.name).sort()).toEqual(['Arun Das', 'Divya Rao', 'Kavya Nair', 'Priya Kumar', 'Ravi Mohan']);
   });
 
-  it('cannot open, resend to or re-score a candidate outside that (it does not exist for them)', async () => {
+  it('can open and work a low-scored candidate of theirs, but another team\'s candidate does not exist for them', async () => {
     const t = await login('thanujaa@example.com', 'leader-password-1');
-    expect((await t.get(`/applications/${ids.good}`)).statusCode).toBe(200);
-    for (const key of ['low', 'hold', 'downgraded', 'otherTeam'] as const) {
-      expect((await t.get(`/applications/${ids[key]}`)).statusCode).toBe(404);
+    for (const key of ['good', 'hold', 'low', 'downgraded'] as const) {
+      expect((await t.get(`/applications/${ids[key]}`)).statusCode).toBe(200);
     }
-    expect((await t.post(`/applications/${ids.low}/stage`, { to: 'shortlisted' })).statusCode).toBe(404);
-    expect((await t.post(`/applications/${ids.low}/resend`, { kind: 'invitation' })).statusCode).toBe(404);
-    expect((await t.post(`/applications/${ids.low}/link`)).statusCode).toBe(404);
-    expect((await t.post(`/applications/${ids.low}/rescore`)).statusCode).toBe(404);
-    expect((await t.post('/applications/bulk/stage', { ids: [ids.low, ids.good], to: 'rejected' })).json()).toMatchObject({ moved: 1, skipped: [{ id: ids.low }] });
-    await moveStage(database.db, sys(), ids.good!, 'ai_scored', 'back for the next test');
+    expect((await t.get(`/applications/${ids.otherTeam}`)).statusCode).toBe(404);
+    expect((await t.post(`/applications/${ids.otherTeam}/stage`, { to: 'shortlisted' })).statusCode).toBe(404);
+    expect((await t.post(`/applications/${ids.otherTeam}/resend`, { kind: 'invitation' })).statusCode).toBe(404);
+    expect((await t.post(`/applications/${ids.otherTeam}/link`)).statusCode).toBe(404);
+    expect((await t.post(`/applications/${ids.otherTeam}/rescore`)).statusCode).toBe(404);
+    expect((await t.post('/applications/bulk/stage', { ids: [ids.otherTeam, ids.low], to: 'rejected' })).json()).toMatchObject({ moved: 1, skipped: [{ id: ids.otherTeam }] });
+    await moveStage(database.db, sys(), ids.low!, 'ai_scored', 'back for the next test');
   });
 
-  it('their dashboard counts only what they can see', async () => {
+  it('their dashboard counts only their own candidates', async () => {
     const t = await login('thanujaa@example.com', 'leader-password-1');
     const d = (await t.get('/dashboard')).json();
-    expect(d.needsReview).toBe(1); // Priya; not Ravi, Kavya, Arun or Sanjay
+    expect(d.needsReview).toBe(4); // Priya, Ravi, Kavya, Arun; not Sanjay (other team)
     expect(d.stageCounts.shortlisted + d.stageCounts.screening_sent).toBe(1); // Divya
   });
 

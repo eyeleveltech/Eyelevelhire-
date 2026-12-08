@@ -80,7 +80,7 @@ export function CandidatesPage() {
           me?.role === 'interviewer'
             ? 'The candidates you are booked to interview.'
             : me?.role === 'recruiter'
-              ? 'Candidates for your jobs that the AI recommends, plus any HR shortlists for you. Newest first.'
+              ? 'Candidates assigned to you, newest first.'
               : 'Everyone who applied, newest first.'
         }
         actions={

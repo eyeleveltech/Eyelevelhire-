@@ -81,7 +81,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 export const ROLE_HINT: Record<Role, string> = {
   owner: 'Everything, including adding other owners.',
   admin: 'Everything except managing owners.',
-  recruiter: "Team leader: sees only the candidates for their own jobs that the AI recommends (Proceed) or that HR shortlists for them, and works them: stages, notes, bookings.",
+  recruiter: "Team leader: sees the candidates assigned to them and works them: stages, notes, bookings. Gets new-candidate alerts only for the ones the AI recommends (Proceed).",
   interviewer: 'Sees only the interviews they are booked for, and gives feedback.',
   viewer: 'Read-only. No salary changes, no edits.',
 };

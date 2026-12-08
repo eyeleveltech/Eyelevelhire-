@@ -100,7 +100,7 @@ export function CandidatePage() {
       {q.error instanceof ApiError && q.error.status === 404 && (me.role === 'recruiter' || me.role === 'interviewer') ? (
         <Empty title="This candidate is not shared with you">
           {me.role === 'recruiter'
-            ? 'Team leaders see a candidate when it is assigned to them and the AI recommends it (Proceed) or HR shortlists it. Ask HR to shortlist it or assign it to you if you should see it.'
+            ? 'Team leaders see the candidates assigned to them. Ask HR to change the recruiter on this candidate to you if you should see it.'
             : 'Interviewers see the candidates they are booked to interview. Ask HR if you should see this one.'}
         </Empty>
       ) : q.error ? (

@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { and, asc, desc, eq, ilike, inArray, or } from 'drizzle-orm';
-import { aiEvaluations, applicationStageHistory, applications, bookings, candidates, memberships, openDatabase, positions, users } from '@eyelevel/db';
+import { aiEvaluations, applications, bookings, candidates, memberships, openDatabase, positions, users } from '@eyelevel/db';
 
 const args = process.argv.slice(2);
 const opt = (name: string) => {
@@ -65,7 +65,6 @@ try {
     const ids = rows.map((r) => r.id);
     const evals = await db.select({ id: aiEvaluations.applicationId, rec: aiEvaluations.recommendation, score: aiEvaluations.score }).from(aiEvaluations).where(inArray(aiEvaluations.applicationId, ids)).orderBy(asc(aiEvaluations.createdAt));
     const latest = new Map(evals.map((e) => [e.id, e])); // ascending, so the last one wins
-    const shortlisted = new Set((await db.select({ id: applicationStageHistory.applicationId }).from(applicationStageHistory).where(and(inArray(applicationStageHistory.applicationId, ids), eq(applicationStageHistory.toStage, 'shortlisted')))).map((h) => h.id));
 
     let shown = 0;
     const hidden: string[] = [];
@@ -73,14 +72,12 @@ try {
       const e = latest.get(r.id);
       const mine = r.ownerUserId === user.id;
       const isBooked = bookedIds.has(r.id);
-      const ok = m.role === 'interviewer' ? isBooked : (mine && (e?.rec === 'proceed' || shortlisted.has(r.id))) || isBooked;
+      const ok = m.role === 'interviewer' ? isBooked : mine || isBooked;
       const ai = e ? `AI ${e.rec} ${e.score ?? '-'}/10` : 'not scored by AI';
       let why = '';
-      if (ok) why = isBooked && !mine ? 'shown: booked to interview them' : e?.rec === 'proceed' ? 'shown: AI says Proceed' : 'shown: shortlisted by HR';
+      if (ok) why = isBooked && !mine ? 'shown: booked to interview them' : `shown: assigned to them${e?.rec === 'proceed' ? ' (alerted: AI says Proceed)' : ''}`;
       else if (m.role === 'interviewer') why = 'HIDDEN: interviewers only see candidates booked with them';
-      else if (!mine) why = `HIDDEN: assigned to ${r.ownerName ?? 'nobody'}, not to them. Fix: change the recruiter on the candidate page`;
-      else if (!e) why = 'HIDDEN: not scored by AI yet. Fix: Score again on the candidate page, or Shortlist it';
-      else why = `HIDDEN: AI said ${e.rec}. Fix: Shortlist it if they should see it`;
+      else why = `HIDDEN: assigned to ${r.ownerName ?? 'nobody'}, not to them. Fix: change the recruiter on the candidate page`;
       if (ok) shown++;
       const line = `  ${ok ? '✓' : '✗'} ${r.name || '(no name)'} · ${r.role || 'no role'} · stage ${r.stage} · ${ai} · ${why}`;
       if (search || !ok) hidden.push(line);
