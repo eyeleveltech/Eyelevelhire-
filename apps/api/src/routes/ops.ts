@@ -20,6 +20,7 @@ import { READABLE_CV, cvText, getSettings, mintLink, monthSpendUsd, resendEmail,
 import { actorOf, auth, requirePermission } from '../app.ts';
 import { audit } from '../services/audit.ts';
 import { badRequest, notFound } from '../errors.ts';
+import { applicationScope, assertVisible } from '../services/visibility.ts';
 
 const DAY = 86_400_000;
 const MIME: Record<string, string> = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword', txt: 'text/plain' };
@@ -35,18 +36,20 @@ export async function opsRoutes(app: FastifyInstance) {
     const orgId = a.orgId;
     const now = deps.now();
     const s = await getSettings(db, orgId);
-    const byStage = await db.select({ stage: applications.stage, n: count() }).from(applications).where(eq(applications.orgId, orgId)).groupBy(applications.stage);
+    // a team leader's dashboard counts only the candidates they can see
+    const scope = a.role === 'recruiter' ? applicationScope(db, a) : undefined;
+    const byStage = await db.select({ stage: applications.stage, n: count() }).from(applications).where(and(eq(applications.orgId, orgId), scope)).groupBy(applications.stage);
     const stageCounts = Object.fromEntries(STAGES.map((st) => [st, 0])) as Record<string, number>;
     for (const r of byStage) stageCounts[r.stage] = Number(r.n);
-    const [week] = await db.select({ n: count() }).from(applications).where(and(eq(applications.orgId, orgId), gte(applications.receivedAt, new Date(now.getTime() - 7 * DAY))));
+    const [week] = await db.select({ n: count() }).from(applications).where(and(eq(applications.orgId, orgId), scope, gte(applications.receivedAt, new Date(now.getTime() - 7 * DAY))));
     // how far the applications of the last 30 days got (each reached stage counted once)
     const reached = await db
       .select({ stage: applicationStageHistory.toStage, n: sql<number>`count(distinct ${applicationStageHistory.applicationId})::int` })
       .from(applicationStageHistory)
       .innerJoin(applications, eq(applications.id, applicationStageHistory.applicationId))
-      .where(and(eq(applications.orgId, orgId), gte(applications.receivedAt, new Date(now.getTime() - 30 * DAY))))
+      .where(and(eq(applications.orgId, orgId), scope, gte(applications.receivedAt, new Date(now.getTime() - 30 * DAY))))
       .groupBy(applicationStageHistory.toStage);
-    const [received30] = await db.select({ n: count() }).from(applications).where(and(eq(applications.orgId, orgId), gte(applications.receivedAt, new Date(now.getTime() - 30 * DAY))));
+    const [received30] = await db.select({ n: count() }).from(applications).where(and(eq(applications.orgId, orgId), scope, gte(applications.receivedAt, new Date(now.getTime() - 30 * DAY))));
     const r = Object.fromEntries(reached.map((x) => [x.stage, Number(x.n)]));
     const funnel = [
       { key: 'received', label: 'Applied', n: Number(received30?.n ?? 0) },
@@ -61,7 +64,7 @@ export async function opsRoutes(app: FastifyInstance) {
       .from(bookings)
       .innerJoin(applications, eq(applications.id, bookings.applicationId))
       .leftJoin(users, eq(users.id, bookings.interviewerUserId))
-      .where(and(eq(bookings.orgId, orgId), eq(bookings.status, 'booked'), gte(bookings.startsAt, new Date(now.getTime() - 2 * 3600_000)), lt(bookings.startsAt, new Date(now.getTime() + 7 * DAY)), a.role === 'interviewer' ? eq(bookings.interviewerUserId, a.userId) : undefined))
+      .where(and(eq(bookings.orgId, orgId), eq(bookings.status, 'booked'), gte(bookings.startsAt, new Date(now.getTime() - 2 * 3600_000)), lt(bookings.startsAt, new Date(now.getTime() + 7 * DAY)), a.role === 'interviewer' ? eq(bookings.interviewerUserId, a.userId) : scope))
       .orderBy(asc(bookings.startsAt))
       .limit(50);
     const [failedTasks] = await db.select({ n: count() }).from(tasks).where(and(eq(tasks.orgId, orgId), eq(tasks.status, 'failed')));
@@ -163,19 +166,15 @@ export async function opsRoutes(app: FastifyInstance) {
   });
 
   // ---- CV files ----
-  async function ownApplication(orgId: string, id: string) {
-    const [row] = await db.select({ id: applications.id }).from(applications).where(and(eq(applications.id, id), eq(applications.orgId, orgId)));
-    if (!row) throw notFound('Application not found');
-  }
+  const ownApplication = (req: Parameters<typeof auth>[0], id: string) => assertVisible(db, auth(req), id);
 
   app.get<{ Params: { id: string } }>('/documents/:id/download', { preHandler: requirePermission('applications.read') }, async (req, reply) => {
     const a = auth(req);
     const [d] = await db.select().from(documents).where(and(eq(documents.id, z.string().uuid().parse(req.params.id)), eq(documents.orgId, a.orgId)));
     if (!d) throw notFound('File not found');
-    if (a.role === 'interviewer') {
-      const [mine] = await db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.applicationId, d.applicationId), eq(bookings.interviewerUserId, a.userId))).limit(1);
-      if (!mine) throw notFound('File not found');
-    }
+    await assertVisible(db, a, d.applicationId).catch(() => {
+      throw notFound('File not found');
+    });
     const data = await deps.storage.get(d.storageKey);
     const safe = d.filename.replace(/[^\w.\- ]+/g, '_');
     return reply
@@ -190,7 +189,7 @@ export async function opsRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/applications/:id/documents', { preHandler: requirePermission('applications.write') }, async (req, reply) => {
     const actor = actorOf(req);
     const appId = z.string().uuid().parse(req.params.id);
-    await ownApplication(actor.orgId, appId);
+    await ownApplication(req, appId);
     const file = await req.file();
     if (!file) throw badRequest('Choose a file.');
     const filename = file.filename.replace(/[^\w.\- ]+/g, '_').slice(-120) || 'file';
@@ -214,7 +213,7 @@ export async function opsRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/applications/:id/link', { preHandler: requirePermission('applications.write') }, async (req) => {
     const actor = actorOf(req);
     const id = z.string().uuid().parse(req.params.id);
-    await ownApplication(actor.orgId, id);
+    await ownApplication(req, id);
     const url = await mintLink(db, deps.config.appUrl, actor.orgId, id, deps.now());
     await audit(db, actor, 'candidate_link.created', { type: 'application', id }, null, null);
     return { url };
@@ -223,7 +222,9 @@ export async function opsRoutes(app: FastifyInstance) {
   // ---- "send again" ----
   app.post<{ Params: { id: string } }>('/applications/:id/resend', { preHandler: requirePermission('applications.write'), config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const body = z.object({ kind: z.enum(['screening_link', 'invitation', 'confirmation']) }).parse(req.body);
-    const r = await resendEmail(deps, actorOf(req), z.string().uuid().parse(req.params.id), body.kind);
+    const id = z.string().uuid().parse(req.params.id);
+    await ownApplication(req, id);
+    const r = await resendEmail(deps, actorOf(req), id, body.kind);
     const m = resendMessage(r);
     return { outcome: m.ok ? 'sent' : 'skipped', email: r.email, whatsapp: r.whatsapp, message: m.message };
   });

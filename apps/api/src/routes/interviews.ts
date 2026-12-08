@@ -8,6 +8,7 @@ import { bookSlot, cancelBooking, loadApp, reassignInterviewer } from '@eyelevel
 import { actorOf, auth, requirePermission } from '../app.ts';
 import { audit } from '../services/audit.ts';
 import { badRequest, notFound } from '../errors.ts';
+import { applicationScope, assertVisible } from '../services/visibility.ts';
 
 const DAY = 86_400_000;
 const idParam = (p: unknown) => z.string().uuid().parse((p as { id?: string }).id);
@@ -58,6 +59,7 @@ export async function interviewRoutes(app: FastifyInstance) {
           lt(bookings.startsAt, to),
           q.status ? eq(bookings.status, q.status) : undefined,
           onlyMine ? eq(bookings.interviewerUserId, a.userId) : undefined,
+          a.role === 'recruiter' ? applicationScope(db, a) : undefined,
         ),
       )
       .orderBy(asc(bookings.startsAt));
@@ -68,6 +70,7 @@ export async function interviewRoutes(app: FastifyInstance) {
     const actor = actorOf(req);
     const id = idParam(req.params);
     const body = z.object({ key: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/) }).parse(req.body);
+    await assertVisible(db, auth(req), id);
     const c = await loadApp(db, actor.orgId, id);
     if (!c) throw notFound('Application not found');
     const email = c.booking?.contactEmail || c.candidate.email;

@@ -21,6 +21,7 @@ import {
 import { actorOf, auth, requirePermission } from '../app.ts';
 import { badRequest, notFound } from '../errors.ts';
 import { audit } from '../services/audit.ts';
+import { applicationScope } from '../services/visibility.ts';
 import { createApplication, moveStage } from '../services/applications.ts';
 
 const listQuery = z.object({
@@ -69,11 +70,9 @@ const hideCtc = (c: unknown) => Object.fromEntries(Object.entries((c ?? {}) as R
 export async function applicationRoutes(app: FastifyInstance) {
   const db = app.db;
 
-  /** Interviewers only see candidates they are booked to interview. */
+  /** Interviewers see their interviews' candidates; team leaders see what the AI recommends for their jobs (visibility.ts). */
   function visibleTo(req: FastifyRequest): SQL | undefined {
-    const a = auth(req);
-    if (a.role !== 'interviewer') return undefined;
-    return inArray(applications.id, db.select({ id: bookings.applicationId }).from(bookings).where(eq(bookings.interviewerUserId, a.userId)));
+    return applicationScope(db, auth(req));
   }
 
   async function loadOwn(req: FastifyRequest, id: string) {

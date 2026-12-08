@@ -1,7 +1,7 @@
 // Everything the old 10-minute cron (api/cron.js) did, as tasks that run when they are due.
 // Each task checks the application again before acting: if a recruiter changed something in the meantime, it does
 // nothing. Each email has an idempotency key, so a retried task never sends twice.
-import { and, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import {
   CLOSED_STAGES,
   waBring,
@@ -86,7 +86,8 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     const orgId = c.app.orgId;
     if (c.app.stage === 'received' && !c.evaluation && c.settings.ai.autoScore) await scoreApplication(deps, c);
     const fresh = (await loadApp(db, orgId, c.app.id))!;
-    if (fresh.settings.automation.leadEmails.enabled && fresh.app.ownerUserId && fresh.app.source !== 'test' && fresh.app.stage === 'ai_scored') {
+    // the team leader is told only about candidates the AI recommends; the rest stay with HR
+    if (fresh.settings.automation.leadEmails.enabled && fresh.app.ownerUserId && fresh.app.source !== 'test' && fresh.app.stage === 'ai_scored' && fresh.evaluation?.recommendation === 'proceed') {
       const bucket = Math.floor(now().getTime() / (2 * 60_000));
       await queue.enqueue(db, { name: 'leads.flush', orgId, payload: { ownerUserId: fresh.app.ownerUserId }, runAt: new Date(now().getTime() + 2 * 60_000), dedupeKey: `leads:${fresh.app.ownerUserId}:${bucket}` });
     }
@@ -387,7 +388,7 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     if (!owner) return;
     if (await deferredToWindow(task, s)) return;
     const since = new Date(now().getTime() - 7 * 86_400_000);
-    const rows = await db
+    let rows = await db
       .select({ id: applications.id, role: applications.roleApplied, receivedAt: applications.receivedAt, name: candidates.name, city: candidates.city, profile: applications.profile })
       .from(applications)
       .innerJoin(candidates, eq(candidates.id, applications.candidateId))
@@ -405,8 +406,12 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     const evals = await db
       .select()
       .from(aiEvaluations)
-      .where(inArray(aiEvaluations.applicationId, rows.map((r) => r.id)));
-    const ev = new Map(evals.map((e) => [e.applicationId, e]));
+      .where(inArray(aiEvaluations.applicationId, rows.map((r) => r.id)))
+      .orderBy(asc(aiEvaluations.createdAt));
+    const ev = new Map(evals.map((e) => [e.applicationId, e])); // oldest first, so each keeps its latest score
+    // only the candidates the AI recommends (Proceed) are suggested to the team leader
+    rows = rows.filter((r) => ev.get(r.id)?.recommendation === 'proceed');
+    if (!rows.length) return;
     const tz = s.company.timezone;
     const rec = (id: string) => (ev.get(id)?.recommendation ?? '').toUpperCase();
     const score = (id: string) => String(ev.get(id)?.score ?? '');

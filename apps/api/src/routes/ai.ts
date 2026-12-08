@@ -22,6 +22,7 @@ import {
 import { localDate, localStamp } from '@eyelevel/core';
 import { actorOf, auth, requirePermission } from '../app.ts';
 import { badRequest, notFound } from '../errors.ts';
+import { assertVisible } from '../services/visibility.ts';
 
 const promptBody = z.object({ systemPrompt: z.string().trim().min(50).max(30_000) });
 const testBody = z.object({
@@ -118,7 +119,9 @@ export async function aiRoutes(app: FastifyInstance) {
   // "Score again" (after a CV upload, a job change or new instructions)
   app.post<{ Params: { id: string } }>('/applications/:id/rescore', { preHandler: requirePermission('applications.write') }, async (req) => {
     const actor = actorOf(req);
-    const c = await loadApp(db, actor.orgId, z.string().uuid().parse(req.params.id));
+    const id = z.string().uuid().parse(req.params.id);
+    await assertVisible(db, auth(req), id);
+    const c = await loadApp(db, actor.orgId, id);
     if (!c) throw notFound('Application not found');
     try {
       if (!(await scoreApplication(deps, c))) throw badRequest('The AI is not connected or this month\'s budget is used up.');

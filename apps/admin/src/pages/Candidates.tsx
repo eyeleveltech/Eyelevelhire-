@@ -76,7 +76,13 @@ export function CandidatesPage() {
     <div className="page">
       <PageHead
         title="Candidates"
-        sub={me?.role === 'interviewer' ? 'The candidates you are booked to interview.' : 'Everyone who applied, newest first.'}
+        sub={
+          me?.role === 'interviewer'
+            ? 'The candidates you are booked to interview.'
+            : me?.role === 'recruiter'
+              ? 'Candidates for your jobs that the AI recommends, plus any HR shortlists for you. Newest first.'
+              : 'Everyone who applied, newest first.'
+        }
         actions={
           can('applications.write') && (
             <Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>
