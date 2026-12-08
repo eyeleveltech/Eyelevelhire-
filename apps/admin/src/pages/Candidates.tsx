@@ -7,6 +7,7 @@ import { useMembers, usePositions } from '../api/hooks.ts';
 import { CLOSED_STAGES, STAGES, type ApplicationListItem, type Page, type Stage } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
 import { Button, Confirm, Empty, ErrorNote, Modal, PageHead, Pager, Panel, Score, SelectField, SkeletonRows, StageBadge, TextArea, TextField, useToast } from '../components/ui.tsx';
+import { RejectionChoice } from '../components/Rejection.tsx';
 import { fmtAgo, fmtPhone, fmtShortDate } from '../lib/format.ts';
 import { SOURCE_LABEL, STAGE_LABEL } from '../lib/labels.ts';
 
@@ -289,8 +290,9 @@ function BulkReject({ ids, open, onClose, onDone }: { ids: string[]; open: boole
   const qc = useQueryClient();
   const toast = useToast();
   const [reason, setReason] = useState('');
+  const [notify, setNotify] = useState(true);
   const m = useMutation({
-    mutationFn: () => api.post<{ moved: number; skipped: { id: string; reason: string }[] }>('/applications/bulk/stage', { ids, to: 'rejected', reason: reason.trim() }),
+    mutationFn: () => api.post<{ moved: number; skipped: { id: string; reason: string }[] }>('/applications/bulk/stage', { ids, to: 'rejected', reason: reason.trim(), notify }),
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['applications'] });
       void qc.invalidateQueries({ queryKey: ['dashboard'] });
@@ -305,7 +307,8 @@ function BulkReject({ ids, open, onClose, onDone }: { ids: string[]; open: boole
   return (
     <Confirm open={open} title={`Reject ${n} ${n === 1 ? 'candidate' : 'candidates'}?`} confirmLabel={`Reject ${n}`} danger busy={m.isPending} onConfirm={() => m.mutate()} onClose={onClose}>
       <div className="stack">
-        <p>They move to Rejected. No email is sent to them. You can reopen anyone later from their page.</p>
+        <p>They move to Rejected. You can reopen anyone later from their page.</p>
+        <RejectionChoice notify={notify} onChange={setNotify} many={n > 1} />
         {m.error && <ErrorNote error={m.error} />}
         <TextArea label="Reason" optional rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. No portfolio, not relevant experience" hint="Saved in each candidate's history." />
       </div>

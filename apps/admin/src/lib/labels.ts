@@ -122,6 +122,7 @@ export const TEMPLATE_NAME: Record<string, string> = {
   invitation: 'Interview invitation',
   confirmation: 'Interview confirmed',
   day_of: 'Morning-of reminder',
+  rejection: 'Not taken forward',
   interviewer_booking: 'Interviewer: new booking',
   new_lead: 'New lead',
   lead_digest: 'New leads digest',
@@ -132,6 +133,7 @@ export const TEMPLATE_NAME: Record<string, string> = {
   interview_invite: 'Interview invitation',
   interview_confirmed: 'Interview confirmed',
   interview_today: 'Morning-of reminder',
+  application_update: 'Not taken forward',
   team_new_lead: 'New lead',
   team_lead_digest: 'New leads digest',
   team_interview_booked: 'Interviewer: new booking',
@@ -143,6 +145,7 @@ export const TASK_LABEL: Record<string, string> = {
   'booking.released': 'Release a cancelled slot',
   'booking.interviewer': 'Tell the interviewer',
   'alert.admin': 'Email an alert to admins',
+  'email.rejection': 'Send the rejection message',
 };
 export const taskName = (k: string) => TASK_LABEL[k] ?? k;
 

@@ -372,7 +372,8 @@ export interface AutomationSettings {
   interviewerDaySchedule: { enabled: boolean; atHour: number };
   leadEmails: { enabled: boolean; digestOver: number };
   adminCreditAlert: boolean;
-  whatsapp: { screeningLink: boolean; reminders: boolean; booking: boolean; team: boolean };
+  rejection: { enabled: boolean; afterHours: number };
+  whatsapp: { screeningLink: boolean; reminders: boolean; booking: boolean; team: boolean; rejection: boolean };
 }
 export interface AiSettings {
   model: string;

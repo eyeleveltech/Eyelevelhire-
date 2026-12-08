@@ -126,6 +126,27 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
       await db.update(bookings).set({ status: 'cancelled', cancelledAt: now() }).where(eq(bookings.id, c.booking.id));
       await queue.enqueue(db, { name: 'booking.released', orgId, payload: { bookingId: c.booking.id }, dedupeKey: `released:${c.booking.id}` });
     }
+    // not taken forward: a polite message after the set delay (time to undo a mistaken click first)
+    if ((p.to === 'rejected' || p.to === 'not_selected') && a.rejection.enabled && c.app.source !== 'test') {
+      const at = windowTime(c.settings, new Date(now().getTime() + a.rejection.afterHours * HOUR));
+      await queue.enqueue(db, { name: 'email.rejection', orgId, payload: { applicationId: c.app.id, round }, runAt: at, dedupeKey: `rejection:${round}` });
+    }
+  }
+
+  // ---------------------------------------------------------------- "not taken forward"
+  async function rejection(task: TaskRow) {
+    const c = await ctx(task);
+    // reopened since, or switched off in the meantime: nothing goes out
+    if (!c || (c.app.stage !== 'rejected' && c.app.stage !== 'not_selected') || !c.settings.automation.rejection.enabled) return;
+    if (await deferredToWindow(task, c.settings)) return;
+    const to = candidateEmail(c);
+    const phone = candidatePhone(c);
+    if (!to && !phone) return;
+    const parts = candidateEmailParts(c);
+    // once per application, however often it is reopened and closed again
+    const key = `rejection:${c.app.id}`;
+    if (to) await sendEmail(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'rejection', idempotencyKey: key, to, vars: { ...parts.vars, interviewed: c.app.stage === 'not_selected' }, data: parts.data });
+    await sendWhatsApp(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'application_update', idempotencyKey: key, to: phone, group: 'rejection', params: [parts.vars.first_name, parts.vars.role] });
   }
 
   // ---------------------------------------------------------------- Tara link, reminders, expiry
@@ -560,6 +581,7 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     'screening.reminder': screeningReminder,
     'screening.expire': screeningExpire,
     'email.invitation': invitation,
+    'email.rejection': rejection,
     'booking.confirmed': bookingConfirmed,
     'booking.calendar': bookingCalendar,
     'booking.interviewer': bookingInterviewer,
@@ -645,6 +667,25 @@ export async function scheduleRecurring(deps: Deps, db: DbOrTx = deps.db): Promi
     // a failed inbox read is retried by the next scheduled one: keep only the last two days of those
     await db.delete(tasks).where(and(eq(tasks.name, 'intake.poll'), eq(tasks.status, 'failed'), lt(tasks.finishedAt, new Date(now.getTime() - 2 * 86_400_000))));
   }
+}
+
+/**
+ * "Do not send the rejection message" when rejecting: the message is recorded as skipped under its key, so the
+ * automation finds it already done and sends nothing (now or if the application is closed again later).
+ */
+export async function skipRejectionMessage(db: DbOrTx, orgId: string, applicationId: string): Promise<void> {
+  const [row] = await db
+    .select({ email: candidates.email, phone: candidates.phone })
+    .from(applications)
+    .innerJoin(candidates, eq(candidates.id, applications.candidateId))
+    .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
+  if (!row) return;
+  const why = { status: 'skipped' as const, subject: 'Rejection message', error: 'Not sent: chosen when the candidate was rejected' };
+  const rows = [
+    ...(row.email ? [{ orgId, applicationId, templateKey: 'rejection', channel: 'email', idempotencyKey: `rejection:${applicationId}`, toAddress: row.email, ...why }] : []),
+    ...(row.phone ? [{ orgId, applicationId, templateKey: 'application_update', channel: 'whatsapp', idempotencyKey: `wa:rejection:${applicationId}`, toAddress: row.phone, ...why }] : []),
+  ];
+  if (rows.length) await db.insert(messages).values(rows).onConflictDoNothing();
 }
 
 /** "Social Media Intern, Video Editor and 2 more": the distinct roles, for a one-line WhatsApp parameter. */

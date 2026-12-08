@@ -3,7 +3,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { and, asc, desc, eq, getTableColumns, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { can, STAGES, TRANSITIONS, type Role } from '@eyelevel/core';
+import { can, canTransition, STAGES, TRANSITIONS, type Role } from '@eyelevel/core';
 import {
   aiEvaluations,
   applicationStageHistory,
@@ -23,6 +23,7 @@ import { badRequest, notFound } from '../errors.ts';
 import { audit } from '../services/audit.ts';
 import { applicationScope } from '../services/visibility.ts';
 import { createApplication, moveStage } from '../services/applications.ts';
+import { skipRejectionMessage } from '@eyelevel/services';
 
 const listQuery = z.object({
   stage: z
@@ -46,8 +47,10 @@ const createBody = z.object({
   positionId: z.string().uuid().nullable().optional(),
 });
 
-const stageBody = z.object({ to: z.enum(STAGES), reason: z.string().max(500).default('') });
-const bulkStageBody = z.object({ ids: z.array(z.string().uuid()).min(1).max(200), to: z.enum(STAGES), reason: z.string().max(500).default('') });
+// notify: false = do not send the rejection message for this one (only means something for Rejected / Not selected)
+const stageBody = z.object({ to: z.enum(STAGES), reason: z.string().max(500).default(''), notify: z.boolean().default(true) });
+const bulkStageBody = z.object({ ids: z.array(z.string().uuid()).min(1).max(200), to: z.enum(STAGES), reason: z.string().max(500).default(''), notify: z.boolean().default(true) });
+const closesWithMessage = (to: string) => to === 'rejected' || to === 'not_selected';
 const noteBody = z.object({ body: z.string().trim().min(1).max(5000) });
 const patchBody = z
   .object({
@@ -218,9 +221,12 @@ export async function applicationRoutes(app: FastifyInstance) {
 
   app.post<{ Params: { id: string } }>('/applications/:id/stage', { preHandler: requirePermission('applications.write') }, async (req) => {
     const id = z.string().uuid().parse(req.params.id);
-    await loadOwn(req, id);
+    const row = await loadOwn(req, id);
     const body = stageBody.parse(req.body);
-    return moveStage(db, actorOf(req), id, body.to, body.reason);
+    const actor = actorOf(req);
+    // recorded first, so the automation can never send it before it sees the choice
+    if (!body.notify && closesWithMessage(body.to) && canTransition(row.stage, body.to)) await skipRejectionMessage(db, actor.orgId, id);
+    return moveStage(db, actor, id, body.to, body.reason);
   });
 
   // Several candidates at once (e.g. "Reject selected" on the list). Each moves on its own, by the same rules as
@@ -233,7 +239,8 @@ export async function applicationRoutes(app: FastifyInstance) {
     const skipped: { id: string; reason: string }[] = [];
     for (const id of ids) {
       try {
-        await loadOwn(req, id);
+        const row = await loadOwn(req, id);
+        if (!body.notify && closesWithMessage(body.to) && canTransition(row.stage, body.to)) await skipRejectionMessage(db, actor.orgId, id);
         await moveStage(db, actor, id, body.to, body.reason);
         moved.push(id);
       } catch (err) {

@@ -113,6 +113,18 @@ export function AutomationSettingsPage() {
             </Toggle>
           </Panel>
 
+          <Panel title="Candidates not taken forward" flush>
+            <Toggle
+              title="Rejection message"
+              hint="A polite email (and WhatsApp, if on below) to candidates moved to Rejected or Not selected. Whoever rejects can still choose not to send it for one candidate."
+              checked={d.rejection.enabled}
+              disabled={ro}
+              onChange={(v) => form.set('rejection', { ...d.rejection, enabled: v })}
+            >
+              <NumInput label="Send" value={d.rejection.afterHours} min={0} max={168} unit="hours after the rejection" disabled={ro || !d.rejection.enabled} onChange={(v) => form.set('rejection', { ...d.rejection, afterHours: num(v) })} error={form.field('rejection.afterHours')} />
+            </Toggle>
+          </Panel>
+
           <Panel title="Emails to the team" flush>
             <Toggle title="New lead emails" hint="The recruiter gets an email for each new application assigned to them." checked={d.leadEmails.enabled} disabled={ro} onChange={(v) => form.set('leadEmails', { ...d.leadEmails, enabled: v })}>
               <NumInput label="Send one digest instead when more than" value={d.leadEmails.digestOver} min={1} max={100} unit="arrive at once" disabled={ro || !d.leadEmails.enabled} onChange={(v) => form.set('leadEmails', { ...d.leadEmails, digestOver: num(v) })} error={form.field('leadEmails.digestOver')} />
@@ -128,6 +140,7 @@ export function AutomationSettingsPage() {
             <Toggle title="Tara link on WhatsApp" hint="With the shortlist email. Goes out even when the candidate has no email address." checked={d.whatsapp.screeningLink} disabled={ro} onChange={(v) => form.set('whatsapp', { ...d.whatsapp, screeningLink: v })} />
             <Toggle title="Reminders on WhatsApp" hint="The Tara reminders and the morning-of interview reminder." checked={d.whatsapp.reminders} disabled={ro} onChange={(v) => form.set('whatsapp', { ...d.whatsapp, reminders: v })} />
             <Toggle title="Interview booking on WhatsApp" hint="The invitation to book a slot, and the confirmation once booked." checked={d.whatsapp.booking} disabled={ro} onChange={(v) => form.set('whatsapp', { ...d.whatsapp, booking: v })} />
+            <Toggle title="Rejection message on WhatsApp" hint="With the rejection email, when the rejection message is on." checked={d.whatsapp.rejection} disabled={ro} onChange={(v) => form.set('whatsapp', { ...d.whatsapp, rejection: v })} />
             <Toggle title="Team alerts on WhatsApp" hint="New leads to the job's recruiter, and new bookings to the interviewer. Uses the phone number on the Team page." checked={d.whatsapp.team} disabled={ro} onChange={(v) => form.set('whatsapp', { ...d.whatsapp, team: v })} />
           </Panel>
 

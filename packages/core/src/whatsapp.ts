@@ -115,6 +115,18 @@ See you soon!`,
     params: ['first name', 'role', 'time', 'venue', 'what to bring (laptop when the job asks for it)'],
     example: ['Priya', 'Graphic Designer', '11:00 AM IST', '43, 2nd Cross Street, Defence Colony, Ekkatuthangal, Chennai 600032', 'your laptop (fully charged, for a short practical task after the interview), your CV and samples of your work'],
   },
+  application_update: {
+    name: 'el_application_update',
+    when: 'Candidate is rejected or not selected (when the rejection message is on)',
+    body: `Hi {{1}}, this is an update on your application for the *{{2}}* role at [company].
+
+After careful review, we will not be moving forward with your application at this time. Thank you for the time and interest you have shown.
+
+We will keep your details on file and contact you if a suitable role opens up. We wish you all the best.`,
+    footer: FOOTER,
+    params: ['first name', 'role'],
+    example: ['Priya', 'Graphic Designer'],
+  },
   team_new_lead: {
     name: 'el_team_new_candidate',
     when: 'Team: a new candidate for your job was scored by AI',

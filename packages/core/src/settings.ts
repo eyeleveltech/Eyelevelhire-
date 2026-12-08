@@ -53,8 +53,10 @@ export const automationSchema = z
     interviewerDaySchedule: z.object({ enabled: z.boolean(), atHour: hour }),
     leadEmails: z.object({ enabled: z.boolean(), digestOver: z.number().int().min(1).max(100) }),
     adminCreditAlert: z.boolean(),
+    /** A polite "not taken forward" email (and WhatsApp) to candidates moved to Rejected or Not selected. */
+    rejection: z.object({ enabled: z.boolean(), afterHours: z.number().int().min(0).max(168) }),
     /** WhatsApp copies of the emails (needs WhatsApp connected in Integrations). The master switch above covers these too. */
-    whatsapp: z.object({ screeningLink: z.boolean(), reminders: z.boolean(), booking: z.boolean(), team: z.boolean() }),
+    whatsapp: z.object({ screeningLink: z.boolean(), reminders: z.boolean(), booking: z.boolean(), team: z.boolean(), rejection: z.boolean() }),
   })
   .refine((s) => s.sendWindowEndHour > s.sendWindowStartHour, { message: 'Window must end after it starts', path: ['sendWindowEndHour'] });
 export type AutomationSettings = z.infer<typeof automationSchema>;
@@ -137,7 +139,8 @@ export function defaultSettings(): OrgSettings {
       interviewerDaySchedule: { enabled: true, atHour: 7 },
       leadEmails: { enabled: false, digestOver: 3 }, // paused by Akmal on 5 Oct 2026
       adminCreditAlert: true,
-      whatsapp: { screeningLink: true, reminders: true, booking: true, team: true },
+      rejection: { enabled: false, afterHours: 24 }, // off until HR turns it on (the old app may still be emailing)
+      whatsapp: { screeningLink: true, reminders: true, booking: true, team: true, rejection: true },
     },
     ai: { model: 'claude-haiku-4-5', proceedAt: 7, holdAt: 5, monthlyBudgetUsd: 0, autoScore: true },
     screening: {
@@ -149,9 +152,16 @@ export function defaultSettings(): OrgSettings {
   };
 }
 
-/** Fill any missing keys from the defaults (a stored section may predate a newly added setting). */
+const isPlain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+
+/**
+ * Fill any missing keys from the defaults (a stored section may predate a newly added setting), one level deep too:
+ * a stored { whatsapp: { team: false } } still gets the newer whatsapp switches.
+ */
 export function withDefaults<S extends SettingsSection>(section: S, stored: unknown): OrgSettings[S] {
-  const base = defaultSettings()[section];
-  if (!stored || typeof stored !== 'object') return base;
-  return { ...base, ...(stored as object) } as OrgSettings[S];
+  const base = defaultSettings()[section] as unknown as Record<string, unknown>;
+  if (!isPlain(stored)) return base as unknown as OrgSettings[S];
+  const out: Record<string, unknown> = { ...base, ...stored };
+  for (const [k, v] of Object.entries(base)) if (isPlain(v) && isPlain(stored[k])) out[k] = { ...v, ...stored[k] };
+  return out as unknown as OrgSettings[S];
 }

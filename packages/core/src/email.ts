@@ -17,6 +17,7 @@ export type TemplateKey =
   | 'invitation'
   | 'confirmation'
   | 'day_of'
+  | 'rejection'
   | 'interviewer_booking'
   | 'new_lead'
   | 'lead_digest'
@@ -262,6 +263,32 @@ This is a reminder that you have an interview **today** for the **{{role}}** pos
 [[bring]]
 
 Please arrive 10 minutes before your scheduled time. If something has come up and you cannot make it, reply to this email as early as you can.
+
+${SIGNOFF}`,
+    },
+  },
+  rejection: {
+    key: 'rejection',
+    name: 'Not taken forward (rejection)',
+    audience: 'candidate',
+    when: 'A candidate is moved to Rejected or Not selected (only when the rejection message is on), after the set delay.',
+    reason: 'You are receiving it because you applied for a position with us.',
+    variables: { ...CANDIDATE_VARS, interviewed: 'Yes when they had an interview (Not selected)' },
+    blocks: [],
+    defaults: {
+      subject: 'Your application for {{role}} at {{company_name}}',
+      preheader: 'An update on your application for the {{role}} position.',
+      eyebrow: 'Application update',
+      headline: 'Thank you for your interest in {{company_name}}.',
+      body: `Dear {{first_name}},
+
+Thank you for {{#if interviewed}}taking the time to meet us and interview{{else}}applying{{/if}} for the **{{role}}** position at {{company_name}}.
+
+After careful consideration, we have decided not to move forward with your application at this time. This was not an easy decision, and it is not a reflection of your potential.
+
+We will keep your details on file and get in touch if a role that matches your profile opens up. You are welcome to apply for other positions with us in the future.
+
+We wish you all the very best.
 
 ${SIGNOFF}`,
     },

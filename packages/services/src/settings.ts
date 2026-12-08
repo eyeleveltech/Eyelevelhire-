@@ -17,9 +17,12 @@ export async function getSection<S extends SettingsSection>(db: DbOrTx, orgId: s
   return withDefaults(section, rows[0]?.value);
 }
 
-/** Validates the whole section (unknown keys are dropped), saves it, and records the change. */
+/**
+ * Validates the whole section (unknown keys are dropped), saves it, and records the change. Keys the input lacks
+ * (a page opened before a setting was added) keep their defaults instead of failing the save.
+ */
 export async function putSection<S extends SettingsSection>(db: DbOrTx, actor: Actor, section: S, input: unknown): Promise<OrgSettings[S]> {
-  const value = settingsSchemas[section].parse(input) as OrgSettings[S];
+  const value = settingsSchemas[section].parse(withDefaults(section, input)) as OrgSettings[S];
   const before = await getSection(db, actor.orgId, section);
   await db
     .insert(orgSettings)

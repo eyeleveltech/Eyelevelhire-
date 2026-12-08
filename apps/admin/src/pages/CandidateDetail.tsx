@@ -25,6 +25,7 @@ import { useMembers, useNameOf, usePositions } from '../api/hooks.ts';
 import { CLOSED_STAGES, type ApplicationDetail, type Booking, type Evaluation, type SlotRow, type Stage } from '../api/types.ts';
 import { useAuth, useMe } from '../auth.tsx';
 import { FeedbackBlock } from '../components/Feedback.tsx';
+import { RejectionChoice } from '../components/Rejection.tsx';
 import {
   Alert,
   Badge,
@@ -239,9 +240,10 @@ function StageBar({ a, activeBooking }: { a: ApplicationDetail; activeBooking: B
   const invalidate = useInvalidate(a.id);
   const [target, setTarget] = useState<Stage | null>(null);
   const [reason, setReason] = useState('');
+  const [notify, setNotify] = useState(true);
   const write = can('applications.write');
   const move = useMutation({
-    mutationFn: (to: Stage) => api.post<{ from: Stage; to: Stage }>(`/applications/${a.id}/stage`, { to, reason }),
+    mutationFn: (to: Stage) => api.post<{ from: Stage; to: Stage }>(`/applications/${a.id}/stage`, { to, reason, notify }),
     onSuccess: (r) => {
       toast(`Moved to ${STAGE_LABEL[r.to]}.`);
       setTarget(null);
@@ -267,7 +269,7 @@ function StageBar({ a, activeBooking }: { a: ApplicationDetail; activeBooking: B
             const isClose = CLOSED_STAGES.has(s) && s !== 'hired';
             const primary = s === primaryMove;
             return (
-              <Button key={s} size="sm" variant={primary ? 'primary' : isClose ? 'danger' : 'secondary'} title={STAGE_HINT[s]} onClick={() => setTarget(s)}>
+              <Button key={s} size="sm" variant={primary ? 'primary' : isClose ? 'danger' : 'secondary'} title={STAGE_HINT[s]} onClick={() => { setNotify(true); setTarget(s); }}>
                 {moveLabel(a.stage, s)}
               </Button>
             );
@@ -305,6 +307,7 @@ function StageBar({ a, activeBooking }: { a: ApplicationDetail; activeBooking: B
             {closing && (
               <Alert tone="warn">This closes the application. Reminders and invitations stop. It can be reopened later from this page.</Alert>
             )}
+            {(target === 'rejected' || target === 'not_selected') && <RejectionChoice notify={notify} onChange={setNotify} />}
             {target === 'shortlisted' && (
               <Alert tone="info">The Tara link (or, if screening is off for the job, the interview invitation) is emailed next, if emails are on.</Alert>
             )}
