@@ -424,7 +424,7 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
         vars: { first_name: firstName(owner.name), count: rows.length },
         data: { link: adminLink('/candidates?owner=me&stage=ai_scored'), leads: rows.map((r) => ({ name: r.name, role: r.role, city: r.city ?? '', score: score(r.id), recommendation: rec(r.id) })) },
       });
-      await sendWhatsApp(deps, { orgId, key: 'team_lead_digest', idempotencyKey: `lead_digest:${owner.userId}:${task.id}`, to: owner.phone, group: 'team', params: [firstName(owner.name), rows.length] });
+      await sendWhatsApp(deps, { orgId, key: 'team_lead_digest', idempotencyKey: `lead_digest:${owner.userId}:${task.id}`, to: owner.phone, group: 'team', params: [firstName(owner.name), rows.length, rolesLine(rows.map((r) => r.role))] });
       // each lead is now covered by the summary
       await db
         .insert(messages)
@@ -645,4 +645,12 @@ export async function scheduleRecurring(deps: Deps, db: DbOrTx = deps.db): Promi
     // a failed inbox read is retried by the next scheduled one: keep only the last two days of those
     await db.delete(tasks).where(and(eq(tasks.name, 'intake.poll'), eq(tasks.status, 'failed'), lt(tasks.finishedAt, new Date(now.getTime() - 2 * 86_400_000))));
   }
+}
+
+/** "Social Media Intern, Video Editor and 2 more": the distinct roles, for a one-line WhatsApp parameter. */
+export function rolesLine(roles: string[]): string {
+  const distinct = [...new Set(roles.map((r) => r.trim()).filter(Boolean))];
+  if (!distinct.length) return 'Not given';
+  const shown = distinct.slice(0, 3).join(', ');
+  return distinct.length > 3 ? `${shown} and ${distinct.length - 3} more` : shown;
 }

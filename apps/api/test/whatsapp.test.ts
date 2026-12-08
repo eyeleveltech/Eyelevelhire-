@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { waBring, waParam, waPhone } from '@eyelevel/core';
 import { applications, memberships, messages, openDatabase, positions, users, type Database } from '@eyelevel/db';
-import { MemoryStorage, createApplication, fakeProviders, fakeWorld, getSection, makeDeps, moveStage, putSection, type Deps, type FakeWorld } from '@eyelevel/services';
+import { MemoryStorage, createApplication, fakeProviders, fakeWorld, getSection, makeDeps, moveStage, putSection, rolesLine, type Deps, type FakeWorld } from '@eyelevel/services';
 import { buildHandlers, startWorker, type RunningWorker } from '@eyelevel/worker';
 import { buildApp } from '../src/app.ts';
 import { loadEnv } from '../src/env.ts';
@@ -182,6 +182,13 @@ describe('Tara link on WhatsApp', () => {
 });
 
 describe('team alerts on WhatsApp', () => {
+  it('lists the roles in a summary in one short line', () => {
+    expect(rolesLine(['Video Editor', 'Video Editor ', 'Social Media Intern'])).toBe('Video Editor, Social Media Intern');
+    expect(rolesLine(['A', 'B', 'C', 'D', 'E', 'A'])).toBe('A, B, C and 2 more');
+    expect(rolesLine(['', '  '])).toBe('Not given');
+  });
+
+
   it('tells the job owner about a new lead on their number from the Team page', async () => {
     await setAutomation({ leadEmails: { enabled: true, digestOver: 3 } });
     const ai = await getSection(database.db, orgId, 'ai');
@@ -219,7 +226,7 @@ describe('Settings > Integrations: WhatsApp', () => {
     expect(tara.body).not.toContain('[company]');
     expect(tara.footer).toBe('EyeLevel Growth Studio · Hiring team');
     expect(tara.button).toEqual({ text: 'Talk to Tara', url: `${ORIGIN}/c/{{1}}`, dynamic: true, example: `${ORIGIN}/c/k3Jd8sLq0aZx` });
-    const digest = g.whatsapp.templates.find((t: { name: string }) => t.name === 'el_team_new_candidates');
+    const digest = g.whatsapp.templates.find((t: { name: string }) => t.name === 'el_team_pending_reviews');
     expect(digest.button).toMatchObject({ dynamic: false, url: `${ORIGIN}/admin/candidates?owner=me&stage=ai_scored` });
   });
 

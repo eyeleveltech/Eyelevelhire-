@@ -130,16 +130,21 @@ Tap the button below to open the application and decide.`,
     params: ['team member first name', 'candidate name', 'role', 'AI score'],
     example: ['Thanujaa', 'Priya Kumar', 'Social Media Intern', '8/10'],
   },
+  // Meta files a short "N new candidates are waiting" with a fixed link as Marketing. Worded as an account update
+  // with the count and the roles, it reads as what it is: a work item for this person.
   team_lead_digest: {
-    name: 'el_team_new_candidates',
-    when: 'Team: several new candidates at once',
-    body: `Hi {{1}}, *{{2}} new candidates* are waiting for your review 📋
+    name: 'el_team_pending_reviews',
+    when: 'Team: several candidates for your jobs at once',
+    body: `Hi {{1}}, this is an update on the job applications assigned to you.
 
-Tap the button below to see the list and decide on each one.`,
+*Waiting for your review:* {{2}} applications
+*Roles:* {{3}}
+
+Please open the list to approve or reject each application.`,
     footer: FOOTER,
-    button: { text: 'Review candidates', path: '/admin/candidates?owner=me&stage=ai_scored' },
-    params: ['team member first name', 'number of candidates'],
-    example: ['Thanujaa', '5'],
+    button: { text: 'View applications', path: '/admin/candidates?owner=me&stage=ai_scored' },
+    params: ['team member first name', 'number of applications', 'the roles'],
+    example: ['Thanujaa', '5', 'Social Media Intern, Video Editor'],
   },
   team_interview_booked: {
     name: 'el_team_interview_booked',
