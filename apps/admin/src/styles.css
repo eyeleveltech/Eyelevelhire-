@@ -686,6 +686,14 @@ dialog.modal[open] { animation: modal-in 0.2s var(--ease); }
 .list > li { padding: 12px 0; border-top: 1px solid var(--line); }
 .list > li:first-child { border-top: 0; padding-top: 0; }
 .list > li:last-child { padding-bottom: 0; }
+/* the same person twice */
+.dup-banner { display: grid; gap: 8px; margin-bottom: 16px; }
+.dup-banner > .row { padding-left: 2px; }
+.list > li.dup { display: grid; gap: 8px; justify-items: start; }
+.list > li.dup > .row { width: 100%; }
+.dup-app { width: 100%; padding: 6px 8px; border-radius: var(--r); background: var(--paper-2); text-decoration: none; color: inherit; }
+.dup-app:hover { background: var(--lime); }
+.cell-dup { margin-left: 6px; vertical-align: 1px; }
 .note-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .file-row { display: flex; align-items: center; gap: 10px; }
 .file-row svg { width: 18px; height: 18px; color: var(--mute); flex: none; }

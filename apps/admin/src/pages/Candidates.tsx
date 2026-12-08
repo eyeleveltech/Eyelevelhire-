@@ -6,7 +6,7 @@ import { api, ApiError } from '../api/client.ts';
 import { useMembers, usePositions } from '../api/hooks.ts';
 import { CLOSED_STAGES, STAGES, type ApplicationListItem, type Page, type Stage } from '../api/types.ts';
 import { useAuth } from '../auth.tsx';
-import { Button, Confirm, Empty, ErrorNote, Modal, PageHead, Pager, Panel, Score, SelectField, SkeletonRows, StageBadge, TextArea, TextField, useToast } from '../components/ui.tsx';
+import { Badge, Button, Confirm, Empty, ErrorNote, Modal, PageHead, Pager, Panel, Score, SelectField, SkeletonRows, StageBadge, TextArea, TextField, useToast } from '../components/ui.tsx';
 import { RejectionChoice } from '../components/Rejection.tsx';
 import { fmtAgo, fmtPhone, fmtShortDate } from '../lib/format.ts';
 import { SOURCE_LABEL, STAGE_LABEL } from '../lib/labels.ts';
@@ -250,6 +250,13 @@ export function CandidatesPage() {
                           <Link className="name" to={`/candidates/${a.id}`}>
                             {a.candidate.name || 'No name'}
                           </Link>
+                          {a.possibleDuplicate && (
+                            <span className="cell-dup">
+                              <Badge tone="warn" title="Another record looks like the same person. Open the candidate to check and merge.">
+                                Possible duplicate
+                              </Badge>
+                            </span>
+                          )}
                           <div className="sub ellipsis" style={{ maxWidth: 280 }}>
                             {[a.candidate.email, fmtPhone(a.candidate.phone), a.candidate.city].filter(Boolean).join(' · ')}
                           </div>

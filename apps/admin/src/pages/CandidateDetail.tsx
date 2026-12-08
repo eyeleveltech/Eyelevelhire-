@@ -189,6 +189,7 @@ function Detail({ a }: { a: ApplicationDetail }) {
       </div>
 
       <StageBar a={a} activeBooking={activeBooking} />
+      <SameJobTwice a={a} />
 
       <div className="two-col">
         <div className="stack">
@@ -199,6 +200,7 @@ function Detail({ a }: { a: ApplicationDetail }) {
           <EmailsPanel a={a} />
         </div>
         <div className="stack">
+          {a.duplicates.length > 0 && <DuplicatesPanel a={a} />}
           {can('applications.write') && <EditPanel a={a} />}
           <NotesPanel a={a} />
           <DocumentsPanel a={a} />
@@ -225,6 +227,142 @@ function Detail({ a }: { a: ApplicationDetail }) {
         </div>
       </div>
     </>
+  );
+}
+
+// ---------------------------------------------------------------- the same person twice
+const sameJob = (a: ApplicationDetail, o: ApplicationDetail['otherApplications'][number]) =>
+  a.positionId && o.positionId ? a.positionId === o.positionId : !!a.roleApplied.trim() && a.roleApplied.trim().toLowerCase() === o.roleApplied.trim().toLowerCase();
+
+/** This person has another open application for the same job: usually a second email to the inbox. */
+function SameJobTwice({ a }: { a: ApplicationDetail }) {
+  const { can } = useAuth();
+  const toast = useToast();
+  const invalidate = useInvalidate(a.id);
+  const [confirm, setConfirm] = useState(false);
+  const close = useMutation({
+    mutationFn: () => api.post(`/applications/${a.id}/stage`, { to: 'withdrawn', reason: 'Duplicate application', notify: false }),
+    onSuccess: () => {
+      toast('Closed as a duplicate.');
+      setConfirm(false);
+      invalidate();
+    },
+  });
+  if (CLOSED_STAGES.has(a.stage)) return null;
+  const twin = a.otherApplications.find((o) => !CLOSED_STAGES.has(o.stage) && sameJob(a, o));
+  if (!twin) return null;
+  const canClose = can('applications.write') && a.nextStages.includes('withdrawn');
+  return (
+    <div className="dup-banner">
+      <Alert tone="warn" title="Applied for this job twice">
+        The other application came on {fmtShortDate(twin.receivedAt)} and is at {STAGE_LABEL[twin.stage]}. Keep one and close the other.
+      </Alert>
+      <div className="row">
+        <Link to={`/candidates/${twin.id}`} className="btn btn-secondary btn-sm">
+          Open the other one
+        </Link>
+        {canClose && (
+          <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>
+            Close this one as a duplicate
+          </Button>
+        )}
+      </div>
+      <Confirm
+        open={confirm}
+        title="Close this application as a duplicate?"
+        confirmLabel="Close as duplicate"
+        busy={close.isPending}
+        onConfirm={() => close.mutate()}
+        onClose={() => setConfirm(false)}
+      >
+        <p>It moves to Withdrawn with the reason "Duplicate application". The candidate gets no message, and the other application carries on as it is.</p>
+        {close.error && <ErrorNote error={close.error} />}
+      </Confirm>
+    </div>
+  );
+}
+
+const MATCHED_ON: Record<'email' | 'phone' | 'name', string> = { email: 'Same email', phone: 'Same phone', name: 'Same name' };
+
+/** Another candidate record that may be this person; an owner or admin can merge it into this one. */
+function DuplicatesPanel({ a }: { a: ApplicationDetail }) {
+  const { can } = useAuth();
+  const toast = useToast();
+  const invalidate = useInvalidate(a.id);
+  const [target, setTarget] = useState<ApplicationDetail['duplicates'][number] | null>(null);
+  const merge = useMutation({
+    mutationFn: (fromId: string) => api.post<{ moved: number }>(`/candidates/${a.candidateId}/merge`, { fromId }),
+    onSuccess: (r) => {
+      toast(r.moved === 1 ? 'Merged. 1 application moved here.' : `Merged. ${r.moved} applications moved here.`);
+      setTarget(null);
+      invalidate();
+    },
+  });
+  const c = a.candidate;
+  const fills = (d: ApplicationDetail['duplicates'][number]) =>
+    [!c.email && d.email && 'email', !c.phone && d.phone && 'phone', !c.city && d.city && 'city'].filter((x): x is string => !!x);
+  return (
+    <Panel title="Possibly the same person" desc="Another record looks like this candidate. If it is the same person, merge it into this one.">
+      <ul className="list">
+        {a.duplicates.map((d) => (
+          <li key={d.id} className="dup">
+            <div className="row between" style={{ alignItems: 'flex-start' }}>
+              <div style={{ minWidth: 0 }}>
+                <b className="small">{d.name || 'No name given'}</b>
+                <span className="muted xs" style={{ display: 'block' }}>
+                  {[d.email, d.phone && fmtPhone(d.phone), d.city].filter(Boolean).join(' · ') || 'No contact details'}
+                </span>
+              </div>
+              <span className="row" style={{ gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                {d.matchedOn.map((m) => (
+                  <Badge key={m} tone={m === 'name' ? 'neutral' : 'warn'}>
+                    {MATCHED_ON[m]}
+                  </Badge>
+                ))}
+              </span>
+            </div>
+            {d.applications.map((o) => (
+              <Link key={o.id} to={`/candidates/${o.id}`} className="row between dup-app">
+                <span className="small">
+                  {o.roleApplied || 'Role not given'} <span className="muted xs">· {fmtShortDate(o.receivedAt)}</span>
+                </span>
+                <StageBadge stage={o.stage} />
+              </Link>
+            ))}
+            {can('applications.write') && (
+              <Button size="sm" onClick={() => setTarget(d)}>
+                Merge into this record
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <Confirm
+        open={!!target}
+        title="Merge these two records?"
+        confirmLabel="Merge"
+        busy={merge.isPending}
+        onConfirm={() => target && merge.mutate(target.id)}
+        onClose={() => {
+          setTarget(null);
+          merge.reset();
+        }}
+      >
+        {target && (
+          <>
+            <p>
+              {target.applications.length === 1 ? 'The application' : `All ${target.applications.length} applications`} of <b>{target.name || 'the other record'}</b> {target.applications.length === 1 ? 'moves' : 'move'} to{' '}
+              <b>{c.name || 'this candidate'}</b>, with their notes, files and history.
+            </p>
+            <p>
+              {fills(target).length ? `Its ${fills(target).join(' and ')} fill${fills(target).length === 1 ? 's' : ''} what is missing here. ` : ''}The other record is then
+              removed. This cannot be undone.
+            </p>
+            {merge.error && <ErrorNote error={merge.error} />}
+          </>
+        )}
+      </Confirm>
+    </Panel>
   );
 }
 

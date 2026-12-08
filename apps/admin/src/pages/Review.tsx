@@ -239,6 +239,7 @@ export function ReviewPage() {
             {a && a.otherApplications.length > 0 && (
               <Alert tone="info">Applied {a.otherApplications.length} other time{a.otherApplications.length === 1 ? '' : 's'}: see the full page.</Alert>
             )}
+            {a && a.duplicates.length > 0 && <Alert tone="warn">Possibly the same person as another candidate record: see the full page to check and merge.</Alert>}
           </div>
         </section>
       </div>

@@ -19,11 +19,11 @@ import {
   users,
 } from '@eyelevel/db';
 import { actorOf, auth, requirePermission } from '../app.ts';
-import { badRequest, notFound } from '../errors.ts';
+import { badRequest, forbidden, notFound } from '../errors.ts';
 import { audit } from '../services/audit.ts';
 import { applicationScope } from '../services/visibility.ts';
 import { createApplication, moveStage } from '../services/applications.ts';
-import { skipRejectionMessage } from '@eyelevel/services';
+import { findDuplicates, mergeCandidates, possibleDuplicates, skipRejectionMessage } from '@eyelevel/services';
 
 const listQuery = z.object({
   stage: z
@@ -51,6 +51,7 @@ const createBody = z.object({
 const stageBody = z.object({ to: z.enum(STAGES), reason: z.string().max(500).default(''), notify: z.boolean().default(true) });
 const bulkStageBody = z.object({ ids: z.array(z.string().uuid()).min(1).max(200), to: z.enum(STAGES), reason: z.string().max(500).default(''), notify: z.boolean().default(true) });
 const closesWithMessage = (to: string) => to === 'rejected' || to === 'not_selected';
+const mergeBody = z.object({ fromId: z.string().uuid() });
 const noteBody = z.object({ body: z.string().trim().min(1).max(5000) });
 const patchBody = z
   .object({
@@ -77,6 +78,8 @@ export async function applicationRoutes(app: FastifyInstance) {
   function visibleTo(req: FastifyRequest): SQL | undefined {
     return applicationScope(db, auth(req));
   }
+
+  const seesEveryone = (req: FastifyRequest) => visibleTo(req) === undefined;
 
   async function loadOwn(req: FastifyRequest, id: string) {
     const a = auth(req);
@@ -146,8 +149,14 @@ export async function applicationRoutes(app: FastifyInstance) {
       : [];
     const latest = new Map<string, (typeof evals)[number]>();
     for (const e of evals) if (!latest.has(e.applicationId)) latest.set(e.applicationId, e);
+    // only for people who see every candidate: a team leader cannot open the other record anyway
+    const dupes = seesEveryone(req) ? await possibleDuplicates(db, a.orgId, page.map((r) => r.candidate.id)) : new Set<string>();
     return {
-      items: page.map((r) => ({ ...r, ai: latest.has(r.id) ? { score: latest.get(r.id)!.score, recommendation: latest.get(r.id)!.recommendation } : null })),
+      items: page.map((r) => ({
+        ...r,
+        ai: latest.has(r.id) ? { score: latest.get(r.id)!.score, recommendation: latest.get(r.id)!.recommendation } : null,
+        possibleDuplicate: dupes.has(r.candidate.id),
+      })),
       nextOffset: rows.length > q.limit ? q.offset + q.limit : null,
     };
   });
@@ -187,7 +196,7 @@ export async function applicationRoutes(app: FastifyInstance) {
         .where(eq(documents.applicationId, row.id)),
       // the same person's other applications (repeat applicants)
       db
-        .select({ id: applications.id, roleApplied: applications.roleApplied, stage: applications.stage, receivedAt: applications.receivedAt })
+        .select({ id: applications.id, roleApplied: applications.roleApplied, positionId: applications.positionId, stage: applications.stage, receivedAt: applications.receivedAt })
         .from(applications)
         .where(and(eq(applications.candidateId, row.candidateId), sql`${applications.id} <> ${row.id}`))
         .orderBy(asc(applications.receivedAt)),
@@ -207,6 +216,7 @@ export async function applicationRoutes(app: FastifyInstance) {
       messages: messageRows,
       documents: docRows,
       otherApplications: others,
+      duplicates: seesEveryone(req) ? await findDuplicates(db, a.orgId, row.candidateId) : [],
       screenings: can(a.role, 'applications.read_salary') ? screenings : screenings.map((x) => ({ ...x, collected: hideCtc(x.collected), summary: x.summary.split('\n').filter((l) => !/ctc/i.test(l)).join('\n') })),
       nextStages: TRANSITIONS[row.stage],
     };
@@ -248,6 +258,15 @@ export async function applicationRoutes(app: FastifyInstance) {
       }
     }
     return { moved: moved.length, skipped };
+  });
+
+  // Two records of the same person become one: the other record's applications move to this one. Only for people
+  // who see every candidate, so nobody merges in a record they cannot open.
+  app.post<{ Params: { id: string } }>('/candidates/:id/merge', { preHandler: requirePermission('applications.write') }, async (req) => {
+    if (!seesEveryone(req)) throw forbidden('Only an owner or admin can merge candidates.');
+    const keepId = z.string().uuid().parse(req.params.id);
+    const { fromId } = mergeBody.parse(req.body);
+    return mergeCandidates(db, actorOf(req), keepId, fromId);
   });
 
   app.post<{ Params: { id: string } }>('/applications/:id/notes', { preHandler: requirePermission('applications.write') }, async (req, reply) => {

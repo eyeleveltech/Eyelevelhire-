@@ -73,6 +73,8 @@ export interface ApplicationListItem {
   ownerName: string | null;
   candidate: CandidateLite;
   ai: { score: number | null; recommendation: Recommendation | null } | null;
+  /** Another candidate record may be the same person (owners and admins only). */
+  possibleDuplicate?: boolean;
 }
 
 export interface Page<T> {
@@ -215,6 +217,16 @@ export interface TranscriptTurn {
   at: number | null;
 }
 
+export interface DuplicateCandidate {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  city: string | null;
+  matchedOn: ('email' | 'phone' | 'name')[];
+  applications: { id: string; roleApplied: string; stage: Stage; receivedAt: Iso }[];
+}
+
 export interface ApplicationDetail {
   id: string;
   candidateId: string;
@@ -240,7 +252,9 @@ export interface ApplicationDetail {
   bookings: Booking[];
   messages: MessageLite[];
   documents: DocumentRow[];
-  otherApplications: { id: string; roleApplied: string; stage: Stage; receivedAt: Iso }[];
+  otherApplications: { id: string; roleApplied: string; positionId: string | null; stage: Stage; receivedAt: Iso }[];
+  /** Other candidate records that may be this person (owners and admins only). */
+  duplicates: DuplicateCandidate[];
   screenings: Screening[];
   nextStages: Stage[];
 }
