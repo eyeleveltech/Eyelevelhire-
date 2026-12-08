@@ -271,17 +271,29 @@ export function Panel({
   );
 }
 
-export function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+/** What the top bar shows: the page's name, and a short line beside it. */
+export type PageTitle = { title: string; sub?: ReactNode };
+export const PageTitleContext = createContext<(h: PageTitle | null) => void>(() => {});
+
+/** Name the current screen in the top bar (and the browser tab) for as long as it is shown. */
+export function usePageTitle(title: string, sub?: ReactNode, tab?: string) {
+  const set = useContext(PageTitleContext);
   useEffect(() => {
-    if (typeof title === 'string') document.title = `${title} · EyeLevel Hire`;
-  }, [title]);
+    set({ title, sub });
+    return () => set(null);
+  }, [set, title, sub]);
+  useEffect(() => {
+    document.title = `${tab ?? title} · EyeLevel Hire`;
+  }, [title, tab]);
+}
+
+/** A page's header. As in Flowzen, the title and subtitle sit in the top bar; the page keeps only its actions. */
+export function PageHead({ title, sub, actions }: { title: string; sub?: string; actions?: ReactNode }) {
+  usePageTitle(title, sub);
+  if (!actions) return null;
   return (
-    <div className="page-head">
-      <div>
-        <h1>{title}</h1>
-        {sub && <p className="sub">{sub}</p>}
-      </div>
-      {actions && <div className="actions">{actions}</div>}
+    <div className="page-head actions-only">
+      <div className="actions">{actions}</div>
     </div>
   );
 }

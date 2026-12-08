@@ -494,7 +494,7 @@ function UsageTab() {
       <Panel title={`Spend in ${monthName}`}>
         <div className="stack">
           <div className="row" style={{ alignItems: 'baseline', gap: 10 }}>
-            <span style={{ font: '700 30px/1 var(--display)' }}>{usd(u.spentUsd)}</span>
+            <span style={{ font: '700 22px/1.2 var(--display)', letterSpacing: '-0.6px', color: 'var(--ink)' }}>{usd(u.spentUsd)}</span>
             <span className="muted">{u.budgetUsd > 0 ? `of ${usd(u.budgetUsd)} budget` : 'no monthly cap'}</span>
           </div>
           {u.budgetUsd > 0 && (

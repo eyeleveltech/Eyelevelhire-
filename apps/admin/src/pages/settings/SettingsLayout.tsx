@@ -6,7 +6,7 @@ import { api, ApiError } from '../../api/client.ts';
 import { useSettings } from '../../api/hooks.ts';
 import type { OrgSettings, SettingsSection } from '../../api/types.ts';
 import { useAuth } from '../../auth.tsx';
-import { Button, ErrorNote, SavedNote, cx } from '../../components/ui.tsx';
+import { Button, ErrorNote, SavedNote, cx, usePageTitle } from '../../components/ui.tsx';
 
 const NAV = [
   { to: 'company', label: 'Company', icon: <Building2 /> },
@@ -24,6 +24,7 @@ export function SettingsLayout() {
     <div className="page">
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
+          <span className="eyebrow">Settings</span>
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to}>
               {n.icon}
@@ -114,9 +115,7 @@ export function SaveBar({ form, label = 'Save changes' }: { form: SaveBarForm; l
 }
 
 export function SectionHead({ title, sub }: { title: string; sub?: string }) {
-  useEffect(() => {
-    document.title = `${title} · Settings · EyeLevel Hire`;
-  }, [title]);
+  usePageTitle('Settings', undefined, `${title} · Settings`);
   return (
     <div className="page-head">
       <div>
