@@ -27,6 +27,7 @@ import { buildHandlers, startWorker, type RunningWorker } from '@eyelevel/worker
 import { buildApp } from '../src/app.ts';
 import { loadEnv } from '../src/env.ts';
 import { bootstrapOrg } from '../src/services/bootstrap.ts';
+import { testAt, testYmd } from './clock.ts';
 
 const ORIGIN = 'http://localhost:4000';
 let database: Database;
@@ -38,8 +39,8 @@ let orgId: string;
 let ownerId: string;
 let recruiterId: string;
 let positionId: string;
-// Monday 7 Dec 2026, 10:00 in Chennai
-let now = new Date('2026-12-07T04:30:00Z');
+// a weekday, 10:00 in Chennai (see clock.ts)
+let now = testAt(0, '04:30');
 const advance = (minutes: number) => {
   now = new Date(now.getTime() + minutes * 60_000);
 };
@@ -94,7 +95,7 @@ beforeAll(async () => {
     .values({ orgId, title: 'Graphic Designer', status: 'open', ownerUserId: recruiterId, matchKeywords: ['designer'], mustHaves: 'a portfolio link' })
     .returning();
   positionId = pos!.id;
-  await database.db.insert(inboxConnections).values({ orgId, email: 'hr@example.com', refreshTokenEnc: 'unused-with-fakes', searchQuery: DEFAULT_GMAIL_QUERY, earliestDate: '2026-12-01', status: 'active' });
+  await database.db.insert(inboxConnections).values({ orgId, email: 'hr@example.com', refreshTokenEnc: 'unused-with-fakes', searchQuery: DEFAULT_GMAIL_QUERY, earliestDate: testYmd(-6), status: 'active' });
   await setSettings('automation', { emailsEnabled: true, leadEmails: { enabled: true, digestOver: 3 } });
   world.ai.respond = (user) => (user.includes('Priya') ? PRIYA : { is_application: false, fit_score: '' });
 });
@@ -199,8 +200,8 @@ describe('candidate journey', () => {
   it('books a slot: confirmation, calendar invite, interviewer email', async () => {
     const p = await page(token);
     expect(p.phase).toBe('book');
-    firstKey = p.slots.find((s: { key: string }) => s.key.startsWith('2026-12-07'))!.key;
-    secondKey = p.slots.find((s: { key: string }) => s.key.startsWith('2026-12-08'))!.key;
+    firstKey = p.slots.find((s: { key: string }) => s.key.startsWith(testYmd(0)))!.key;
+    secondKey = p.slots.find((s: { key: string }) => s.key.startsWith(testYmd(1)))!.key;
     expect((await post(`/v1/c/${token}/book`, { key: firstKey, name: 'Priya Raman', email: 'priya@example.com', phone: '12345' })).ok).toBe(false);
     const r = await post(`/v1/c/${token}/book`, { key: firstKey, name: 'Priya Raman', email: 'priya@example.com', phone: '98765 43210' });
     expect(r.ok).toBe(true);
@@ -234,7 +235,7 @@ describe('candidate journey', () => {
   });
 
   it('the morning of the interview: reminder to the candidate, the day schedule to the interviewer', async () => {
-    now = new Date('2026-12-08T01:31:00Z'); // 07:01 in Chennai
+    now = testAt(1, '01:31'); // 07:01 in Chennai
     await scheduleRecurring(deps);
     await drain();
     const dayOf = world.mailer.to(PRIYA.email);
@@ -260,7 +261,7 @@ describe('rules and switches', () => {
   }
 
   it('reminders go out, then the link expires', async () => {
-    now = new Date('2026-12-14T05:00:00Z');
+    now = testAt(7, '05:00');
     const id = await newApp('Arun Kumar', 'arun@example.com');
     await moveStage(database.db, sys(), id, 'shortlisted', '');
     await drain();

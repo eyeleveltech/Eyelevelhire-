@@ -10,9 +10,10 @@ import { buildHandlers, startWorker, type RunningWorker } from '@eyelevel/worker
 import { buildApp } from '../src/app.ts';
 import { loadEnv } from '../src/env.ts';
 import { bootstrapOrg } from '../src/services/bootstrap.ts';
+import { testAt, testYmd } from './clock.ts';
 
 const SITE = 'https://theeyelevelstudio.com';
-const now = new Date('2026-12-07T04:30:00Z');
+const now = testAt(0, '04:30');
 let database: Database;
 let app: FastifyInstance;
 let deps: Deps;
@@ -165,7 +166,7 @@ describe('website apply form', () => {
   });
 
   it('skips the n8n notification email for an application that already came in directly', async () => {
-    await database.db.insert(inboxConnections).values({ orgId, email: 'hr@example.com', refreshTokenEnc: 'unused-with-fakes', searchQuery: DEFAULT_GMAIL_QUERY, earliestDate: '2026-12-01', status: 'active' });
+    await database.db.insert(inboxConnections).values({ orgId, email: 'hr@example.com', refreshTokenEnc: 'unused-with-fakes', searchQuery: DEFAULT_GMAIL_QUERY, earliestDate: testYmd(-6), status: 'active' });
     const callsBefore = world.ai.calls.length;
     world.inbox.add({ id: 'n8n-1', from: 'EyeLevel <tmmnotifyacc@gmail.com>', subject: 'New Application: Video Editor', date: new Date(now.getTime() + 60_000), text: 'Name: Kiran Kumar\nEmail: kiran@example.com\nPhone: +91 98765 43210', attachments: [] });
     const r = await runIntake(deps, orgId);
