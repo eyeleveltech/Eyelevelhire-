@@ -385,6 +385,9 @@ export function Modal({
   children,
   footer,
   wide,
+  xl,
+  flush,
+  headActions,
 }: {
   open: boolean;
   onClose: () => void;
@@ -392,6 +395,12 @@ export function Modal({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Nearly the whole screen: for previewing a document. */
+  xl?: boolean;
+  /** No padding around the body, for a frame that fills it. */
+  flush?: boolean;
+  /** Buttons beside the close button. */
+  headActions?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -404,7 +413,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={cx('modal', wide && 'wide')}
+      className={cx('modal', wide && 'wide', xl && 'xl')}
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
@@ -418,11 +427,14 @@ export function Modal({
         <>
           <div className="modal-head">
             <h2 id={titleId}>{title}</h2>
-            <IconButton label="Close" onClick={onClose}>
-              <X />
-            </IconButton>
+            <div className="btn-group">
+              {headActions}
+              <IconButton label="Close" onClick={onClose}>
+                <X />
+              </IconButton>
+            </div>
           </div>
-          <div className="modal-body">{children}</div>
+          <div className={cx('modal-body', flush && 'flush')}>{children}</div>
           {footer && <div className="modal-foot">{footer}</div>}
         </>
       )}

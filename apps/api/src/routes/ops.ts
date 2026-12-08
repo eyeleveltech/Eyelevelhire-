@@ -16,7 +16,7 @@ import {
   tasks,
   users,
 } from '@eyelevel/db';
-import { READABLE_CV, cvText, getSettings, mintLink, monthSpendUsd, resendEmail, resendMessage, slotOverview } from '@eyelevel/services';
+import { READABLE_CV, cvText, docxPreviewHtml, getSettings, previewKind, mintLink, monthSpendUsd, resendEmail, resendMessage, slotOverview } from '@eyelevel/services';
 import { actorOf, auth, requirePermission } from '../app.ts';
 import { audit } from '../services/audit.ts';
 import { badRequest, notFound } from '../errors.ts';
@@ -168,14 +168,19 @@ export async function opsRoutes(app: FastifyInstance) {
   // ---- CV files ----
   const ownApplication = (req: Parameters<typeof auth>[0], id: string) => assertVisible(db, auth(req), id);
 
-  app.get<{ Params: { id: string } }>('/documents/:id/download', { preHandler: requirePermission('applications.read') }, async (req, reply) => {
+  /** A CV this person may see (404 for anything else, so ids cannot be probed), with its bytes. */
+  const visibleDocument = async (req: Parameters<typeof auth>[0], rawId: string) => {
     const a = auth(req);
-    const [d] = await db.select().from(documents).where(and(eq(documents.id, z.string().uuid().parse(req.params.id)), eq(documents.orgId, a.orgId)));
+    const [d] = await db.select().from(documents).where(and(eq(documents.id, z.string().uuid().parse(rawId)), eq(documents.orgId, a.orgId)));
     if (!d) throw notFound('File not found');
     await assertVisible(db, a, d.applicationId).catch(() => {
       throw notFound('File not found');
     });
-    const data = await deps.storage.get(d.storageKey);
+    return { d, data: await deps.storage.get(d.storageKey) };
+  };
+
+  app.get<{ Params: { id: string } }>('/documents/:id/download', { preHandler: requirePermission('applications.read') }, async (req, reply) => {
+    const { d, data } = await visibleDocument(req, req.params.id);
     const safe = d.filename.replace(/[^\w.\- ]+/g, '_');
     return reply
       // the type an email sender claimed is not trusted: anything outside the known document types is a plain download
@@ -184,6 +189,25 @@ export async function opsRoutes(app: FastifyInstance) {
       .header('X-Content-Type-Options', 'nosniff')
       .header('Cache-Control', 'private, no-store')
       .send(data);
+  });
+
+  // The CV shown inside the admin instead of downloaded. The type comes from the file's name, never from what an
+  // email sender claimed. Anything that is not a PDF is served under a sandbox with nothing allowed to run; a PDF is
+  // left to the browser's own viewer (which refuses to work under a sandbox) and can never be read as a web page.
+  app.get<{ Params: { id: string } }>('/documents/:id/preview', { preHandler: requirePermission('applications.read') }, async (req, reply) => {
+    const { d, data } = await visibleDocument(req, req.params.id);
+    const kind = previewKind(d.filename);
+    if (!kind) throw badRequest('This file cannot be previewed. Download it instead.');
+    const safe = d.filename.replace(/[^\w.\- ]+/g, '_');
+    reply
+      .header('Content-Disposition', `inline; filename="${safe}"`)
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Cache-Control', 'private, no-store');
+    if (kind !== 'pdf') reply.header('Content-Security-Policy', "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox");
+    if (kind === 'pdf') return reply.header('Content-Type', 'application/pdf').send(data);
+    if (kind === 'text') return reply.header('Content-Type', 'text/plain; charset=utf-8').send(data);
+    if (kind === 'image') return reply.header('Content-Type', /\.png$/i.test(d.filename) ? 'image/png' : 'image/jpeg').send(data);
+    return reply.header('Content-Type', 'text/html; charset=utf-8').send(await docxPreviewHtml(d.filename, data));
   });
 
   app.post<{ Params: { id: string } }>('/applications/:id/documents', { preHandler: requirePermission('applications.write') }, async (req, reply) => {

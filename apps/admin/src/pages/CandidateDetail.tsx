@@ -6,6 +6,8 @@ import {
   CalendarPlus,
   ChevronRight,
   Download,
+  ExternalLink,
+  Eye,
   FileText,
   Link2,
   Mail,
@@ -978,11 +980,15 @@ function NotesPanel({ a }: { a: ApplicationDetail }) {
   );
 }
 
+/** Files the browser can show: PDFs in its own viewer; Word, text and pictures through the server's preview. */
+const canPreview = (filename: string) => /\.(pdf|docx|txt|png|jpe?g)$/i.test(filename);
+
 function DocumentsPanel({ a }: { a: ApplicationDetail }) {
   const { can } = useAuth();
   const toast = useToast();
   const invalidate = useInvalidate(a.id);
   const [over, setOver] = useState(false);
+  const [viewing, setViewing] = useState<ApplicationDetail['documents'][number] | null>(null);
   const upload = useMutation({
     mutationFn: (file: File) => {
       const fd = new FormData();
@@ -1014,20 +1020,52 @@ function DocumentsPanel({ a }: { a: ApplicationDetail }) {
               <li key={d.id} className="file-row">
                 <FileText aria-hidden />
                 <span className="grow">
-                  <span className="small strong ellipsis" style={{ display: 'block' }} title={d.filename}>
-                    {d.filename}
-                  </span>
+                  {canPreview(d.filename) ? (
+                    <button type="button" className="file-name ellipsis" title={`Preview ${d.filename}`} onClick={() => setViewing(d)}>
+                      {d.filename}
+                    </button>
+                  ) : (
+                    <span className="small strong ellipsis" style={{ display: 'block' }} title={d.filename}>
+                      {d.filename}
+                    </span>
+                  )}
                   <span className="muted xs">
                     {fileSize(d.sizeBytes)} · {fmtShortDate(d.createdAt)}
                   </span>
                 </span>
-                <a className="btn btn-ghost btn-sm" href={`/v1/documents/${d.id}/download`} download={d.filename} aria-label={`Download ${d.filename}`}>
+                {canPreview(d.filename) && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setViewing(d)} aria-label={`Preview ${d.filename}`}>
+                    <Eye /> View
+                  </button>
+                )}
+                <a className="btn btn-ghost btn-sm" href={`/v1/documents/${d.id}/download`} download={d.filename} aria-label={`Download ${d.filename}`} title="Download">
                   <Download />
                 </a>
               </li>
             ))}
           </ul>
         )}
+        <Modal
+          open={!!viewing}
+          onClose={() => setViewing(null)}
+          title={viewing?.filename ?? ''}
+          xl
+          flush
+          headActions={
+            viewing && (
+              <>
+                <a className="btn btn-secondary btn-sm" href={`/v1/documents/${viewing.id}/preview`} target="_blank" rel="noopener">
+                  <ExternalLink /> New tab
+                </a>
+                <a className="btn btn-secondary btn-sm" href={`/v1/documents/${viewing.id}/download`} download={viewing.filename}>
+                  <Download /> Download
+                </a>
+              </>
+            )
+          }
+        >
+          {viewing && <iframe className="doc-frame" src={`/v1/documents/${viewing.id}/preview`} title={`Preview of ${viewing.filename}`} />}
+        </Modal>
         {can('applications.write') && (
           <label
             className={cx('dropzone', over && 'over')}
