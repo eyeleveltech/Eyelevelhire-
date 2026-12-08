@@ -351,7 +351,11 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .wa-templates { display: grid; gap: 10px; }
 .wa-template { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--paper); }
 .wa-template .wa-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 600; }
-.wa-template .wa-body { margin: 6px 0 4px; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.wa-template .wa-body { margin: 4px 0 8px; padding: 8px 10px; border-radius: 6px; background: #fff; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wa-template .wa-part { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.wa-template .wa-label { min-width: 52px; font-size: 12px; font-weight: 600; color: var(--mute); text-transform: uppercase; letter-spacing: .03em; }
+.wa-template .wa-part .copy-btn, .wa-template .wa-part button:last-child { margin-left: auto; }
+.wa-template code { font-size: 12px; overflow-wrap: anywhere; }
 .score {
   display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; white-space: nowrap;
 }

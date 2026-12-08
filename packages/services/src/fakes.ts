@@ -81,15 +81,15 @@ export class FakeVoice implements Voice {
 
 export class FakeWhatsApp implements WhatsApp {
   readonly language = 'en';
-  readonly sent: { id: string; to: string; name: string; language: string; params: string[] }[] = [];
+  readonly sent: { id: string; to: string; name: string; language: string; params: string[]; button?: string }[] = [];
   failNext = 0;
-  async sendTemplate(to: string, name: string, language: string, params: string[]) {
+  async sendTemplate(to: string, name: string, language: string, params: string[], button?: string) {
     if (this.failNext > 0) {
       this.failNext--;
       throw new Error('fake WhatsApp failure');
     }
     const id = `wamid-${this.sent.length + 1}`;
-    this.sent.push({ id, to, name, language, params });
+    this.sent.push({ id, to, name, language, params, ...(button !== undefined ? { button } : {}) });
     return { id };
   }
   async check() {

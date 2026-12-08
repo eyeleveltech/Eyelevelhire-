@@ -1,7 +1,7 @@
 // WhatsApp copies of the emails, through Meta's WhatsApp Cloud API. Email stays the main channel: a WhatsApp message
 // that fails is logged (the admin panel shows why) but never stops or repeats the automation that sent it.
 import { and, eq, lt, or } from 'drizzle-orm';
-import { waParam, waPhone, WA_TEMPLATES, type AutomationSettings, type WaTemplateKey } from '@eyelevel/core';
+import { waButtonIsDynamic, waParam, waPhone, waTemplateText, WA_TEMPLATES, type AutomationSettings, type WaTemplateKey } from '@eyelevel/core';
 import { messages } from '@eyelevel/db';
 import type { Deps, WhatsApp } from './providers.ts';
 import { getSettings } from './settings.ts';
@@ -63,7 +63,10 @@ export class WhatsAppCloud implements WhatsApp {
     return j as T;
   }
 
-  async sendTemplate(to: string, name: string, language: string, params: string[]): Promise<{ id: string }> {
+  async sendTemplate(to: string, name: string, language: string, params: string[], button?: string): Promise<{ id: string }> {
+    const components: unknown[] = [];
+    if (params.length) components.push({ type: 'body', parameters: params.map((text) => ({ type: 'text', text })) });
+    if (button) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: button }] });
     const j = await this.call<{ messages?: { id?: string }[] }>(`${encodeURIComponent(this.cfg.phoneNumberId)}/messages`, {
       method: 'POST',
       body: {
@@ -74,7 +77,7 @@ export class WhatsAppCloud implements WhatsApp {
         template: {
           name,
           language: { code: language },
-          ...(params.length ? { components: [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text })) }] } : {}),
+          ...(components.length ? { components } : {}),
         },
       },
     });
@@ -88,9 +91,15 @@ export class WhatsAppCloud implements WhatsApp {
 }
 
 /** The template text with its values filled in: what the person reads. Logged as the message's subject. */
-export function waPreview(key: WaTemplateKey, params: string[]): string {
-  return WA_TEMPLATES[key].body.replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1] ?? '');
+export function waPreview(key: WaTemplateKey, params: string[], company: string, appUrl = '', button?: string): string {
+  const t = waTemplateText(key, company, appUrl);
+  const body = t.body.replace(/\{\{(\d+)\}\}/g, (_, n) => params[Number(n) - 1] ?? '');
+  const link = t.button ? ` [${t.button.text}: ${t.button.url.replace('{{1}}', button ?? '')}]` : '';
+  return `${body.replace(/\s*\n\s*/g, ' ')}${link}`;
 }
+
+/** The part of a candidate link after /c/: what the template's button adds to its URL. */
+export const linkCode = (link: string) => link.slice(link.lastIndexOf('/') + 1);
 
 export interface WaSendInput {
   orgId: string;
@@ -101,6 +110,8 @@ export interface WaSendInput {
   /** Phone number as stored (any format). Nothing is sent without one. */
   to: string | null | undefined;
   params: unknown[];
+  /** The {{1}} of the template's URL button: the candidate's link code, or the application id. */
+  button?: string;
   /** Which WhatsApp switch in Settings > Automation covers this message. */
   group: keyof AutomationSettings['whatsapp'];
 }
@@ -129,7 +140,10 @@ async function trySend(deps: Deps, input: WaSendInput): Promise<WaOutcome> {
 
   const params = input.params.map(waParam);
   const t = WA_TEMPLATES[input.key];
-  const base = { orgId: input.orgId, applicationId: input.applicationId ?? null, channel: 'whatsapp', templateKey: input.key, idempotencyKey: `wa:${input.idempotencyKey}`, cc: '', subject: waPreview(input.key, params).slice(0, 1000) };
+  if (waButtonIsDynamic(input.key) && !input.button) throw new Error(`WhatsApp template ${t.name} needs its button value`);
+  const button = waButtonIsDynamic(input.key) ? input.button : undefined;
+  const subject = waPreview(input.key, params, settings.company.companyName, deps.config.appUrl, button).slice(0, 1000);
+  const base = { orgId: input.orgId, applicationId: input.applicationId ?? null, channel: 'whatsapp', templateKey: input.key, idempotencyKey: `wa:${input.idempotencyKey}`, cc: '', subject };
   const to = waPhone(raw);
   if (!to) {
     await db.insert(messages).values({ ...base, toAddress: raw, status: 'skipped', error: 'Not a valid mobile number for WhatsApp' }).onConflictDoNothing();
@@ -161,7 +175,7 @@ async function trySend(deps: Deps, input: WaSendInput): Promise<WaOutcome> {
   }
 
   try {
-    const r = await p.whatsapp.sendTemplate(to, t.name, p.whatsapp.language, params);
+    const r = await p.whatsapp.sendTemplate(to, t.name, p.whatsapp.language, params, button);
     await db.update(messages).set({ status: 'sent', providerMessageId: r.id || null, sentAt: deps.now(), error: null }).where(eq(messages.id, id));
     return 'sent';
   } catch (err) {

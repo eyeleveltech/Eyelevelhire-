@@ -97,7 +97,8 @@ export interface Voice {
 export interface WhatsApp {
   /** Language code the templates were approved in ("en", "en_US"...). */
   language: string;
-  sendTemplate(to: string, name: string, language: string, params: string[]): Promise<{ id: string }>;
+  /** `button` fills the {{1}} at the end of the template's URL button, when it has one. */
+  sendTemplate(to: string, name: string, language: string, params: string[], button?: string): Promise<{ id: string }>;
   /** The connected business number, e.g. "EyeLevel Growth Studio (+91 98765 43210)". Throws when the token or id is wrong. */
   check(): Promise<string>;
 }

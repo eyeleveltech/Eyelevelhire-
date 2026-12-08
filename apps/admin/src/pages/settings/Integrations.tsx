@@ -547,7 +547,7 @@ function WhatsAppCard({ w, emailsOn }: { w: Integrations['whatsapp']; emailsOn: 
             Templates to create in WhatsApp Manager ({w.templates.length})
           </summary>
           <p className="small muted">
-            WhatsApp only lets a business start a chat with a template Meta has approved. In WhatsApp Manager › Message templates, create each one below: category <b>Utility</b>, language as above, the name and body exactly as shown (copy them), and the sample values when Meta asks. Approval usually takes minutes to a few hours. A message whose template is not approved yet fails and shows why in Activity › Emails & WhatsApp; the email still goes.
+            WhatsApp only lets a business start a chat with a template Meta has approved. In WhatsApp Manager › Message templates › Create template, for each one below: category <b>Utility</b>, type <b>Default</b>, language as above (all 8 the same), then copy the name, body and footer exactly. Where a button is shown, add a <b>Visit website</b> button with that text and URL (URL type <b>Dynamic</b> when it ends in {'{{1}}'}). Enter the sample values shown when Meta asks. Approval usually takes minutes to a few hours. Until a template is approved its message fails (the email still goes) and Activity › Emails & WhatsApp shows why.
           </p>
           <div className="wa-templates">
             {w.templates.map((t) => (
@@ -557,17 +557,38 @@ function WhatsAppCard({ w, emailsOn }: { w: Integrations['whatsapp']; emailsOn: 
                   <CopyButton text={t.name} label="Copy name" />
                 </div>
                 <div className="sub">{t.when}</div>
-                <p className="wa-body">{t.body}</p>
-                <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
-                  <span className="sub">
-                    {t.params.map((p, i) => (
-                      <span key={i}>
-                        {`{{${i + 1}}}`} {p}: <i>{t.example[i]}</i>
-                        {i < t.params.length - 1 ? ' · ' : ''}
-                      </span>
-                    ))}
-                  </span>
+                <div className="wa-part">
+                  <span className="wa-label">Body</span>
                   <CopyButton text={t.body} label="Copy body" />
+                </div>
+                <p className="wa-body">{t.body}</p>
+                <div className="wa-part">
+                  <span className="wa-label">Footer</span>
+                  <span className="small">{t.footer}</span>
+                  <CopyButton text={t.footer} label="Copy" />
+                </div>
+                {t.button && (
+                  <div className="wa-part">
+                    <span className="wa-label">Button</span>
+                    <span className="small">
+                      Visit website · <b>{t.button.text}</b> · {t.button.dynamic ? 'Dynamic' : 'Static'} URL <code>{t.button.url}</code>
+                    </span>
+                    <CopyButton text={t.button.url} label="Copy URL" />
+                  </div>
+                )}
+                <div className="sub" style={{ marginTop: 6 }}>
+                  Sample values:{' '}
+                  {t.params.map((p, i) => (
+                    <span key={i}>
+                      {`{{${i + 1}}}`} {p}: <i>{t.example[i]}</i>
+                      {i < t.params.length - 1 ? ' · ' : ''}
+                    </span>
+                  ))}
+                  {t.button?.example && (
+                    <>
+                      {' '}· button URL sample: <i>{t.button.example}</i>
+                    </>
+                  )}
                 </div>
               </div>
             ))}

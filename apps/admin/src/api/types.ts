@@ -167,6 +167,9 @@ export interface WaTemplateInfo {
   name: string;
   when: string;
   body: string;
+  footer: string;
+  /** A "Visit website" button; dynamic = its URL ends in {{1}}, filled in for each message. */
+  button: { text: string; url: string; dynamic: boolean; example: string | null } | null;
   params: string[];
   example: string[];
 }

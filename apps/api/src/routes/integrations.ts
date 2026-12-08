@@ -3,7 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { newToken, safeEqual, waPhone, WA_TEMPLATE_KEYS, WA_TEMPLATES } from '@eyelevel/core';
+import { newToken, safeEqual, waPhone, waTemplateText, WA_TEMPLATE_KEYS, WA_TEMPLATES, type WaTemplate } from '@eyelevel/core';
 import { inboxConnections, skippedMessages } from '@eyelevel/db';
 import {
   DEFAULT_GMAIL_QUERY,
@@ -65,7 +65,7 @@ export async function integrationRoutes(app: FastifyInstance) {
         language: wa?.language ?? 'en',
         apiVersion: wa?.apiVersion ?? 'v23.0',
         // the texts to create in WhatsApp Manager, word for word
-        templates: WA_TEMPLATE_KEYS.map((key) => ({ key, ...WA_TEMPLATES[key] })),
+        templates: WA_TEMPLATE_KEYS.map((key) => waTemplateText(key, settings.company.companyName, deps.config.appUrl)),
       },
     };
   });
@@ -115,9 +115,9 @@ export async function integrationRoutes(app: FastifyInstance) {
     if (!to) throw badRequest('Enter a mobile number, for example 98765 43210 or +44 7700 900123.');
     const p = await deps.providers(actor.orgId);
     if (!p.whatsapp) throw badRequest('Connect WhatsApp first.');
-    const t = body.template === 'hello_world' ? null : WA_TEMPLATES[body.template];
+    const t: WaTemplate | null = body.template === 'hello_world' ? null : WA_TEMPLATES[body.template];
     try {
-      await p.whatsapp.sendTemplate(to, t ? t.name : 'hello_world', t ? p.whatsapp.language : 'en_US', t ? [...t.example] : []);
+      await p.whatsapp.sendTemplate(to, t ? t.name : 'hello_world', t ? p.whatsapp.language : 'en_US', t ? [...t.example] : [], t?.button?.path.includes('{{1}}') ? t.button.example : undefined);
     } catch (err) {
       return { ok: false, message: (err as Error).message.slice(0, 400) };
     }

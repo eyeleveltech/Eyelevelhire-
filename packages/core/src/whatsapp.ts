@@ -1,81 +1,181 @@
 // WhatsApp messages go out through Meta's WhatsApp Cloud API. A business can only start a WhatsApp conversation with
 // a template Meta has approved, so the texts are fixed here: an admin creates each one, word for word, in WhatsApp
 // Manager (category Utility), and the app fills in the {{1}}, {{2}}... parts. The admin panel shows this list.
+//
+// [company] in a text is replaced by the company name from Settings > Company, and a button's url starts at the
+// app's own address, so the admin panel shows the exact text to paste.
+
+export interface WaButton {
+  /** The button's label (25 characters at most). */
+  text: string;
+  /** Path after the app's address. "{{1}}" at the end = the part the app fills in for each message. */
+  path: string;
+  /** Sample for the {{1}} part, which Meta asks for. */
+  example?: string;
+}
 
 export interface WaTemplate {
   /** The template name in WhatsApp Manager. */
   name: string;
   /** Who gets it and when, for the admin panel. */
   when: string;
-  /** The body to paste into WhatsApp Manager. */
+  /** The body to paste into WhatsApp Manager. *bold* is WhatsApp's bold. */
   body: string;
-  /** What each {{n}} is, in order. */
+  footer: string;
+  button?: WaButton;
+  /** What each {{n}} in the body is, in order. */
   params: string[];
   /** Sample values Meta asks for when the template is submitted. */
   example: string[];
 }
 
+const FOOTER = '[company] · Hiring team';
+
 export const WA_TEMPLATES = {
   screening_link: {
-    name: 'hire_screening_link',
-    when: 'Candidate is shortlisted (with the Tara link)',
-    body: 'Hi {{1}}, thank you for applying for the {{2}} role at {{3}}. The next step is a short voice conversation with Tara, our AI recruiter. It takes about 5 minutes on your phone or laptop. Start here: {{4}} The link works until {{5}}. All the best!',
-    params: ['first name', 'role', 'company', 'Tara link', 'last day the link works'],
-    example: ['Priya', 'Graphic Designer', 'EyeLevel Growth Studio', 'https://interview.theeyelevelstudio.com/c/abc123', '15 Dec 2026'],
+    name: 'el_tara_link',
+    when: 'Candidate is shortlisted',
+    body: `Hi {{1}} 👋
+
+Thank you for applying for the *{{2}}* role at [company]. You have been shortlisted for the next step!
+
+The next step is a short voice conversation with Tara, our AI recruiter. It takes about 5 minutes and works on your phone or laptop.
+
+📅 Please complete it by *{{3}}*.
+
+Tap the button below to begin.`,
+    footer: FOOTER,
+    button: { text: 'Talk to Tara', path: '/c/{{1}}', example: 'k3Jd8sLq0aZx' },
+    params: ['first name', 'role', 'last day the link works'],
+    example: ['Priya', 'Graphic Designer', 'Mon, 14 Dec'],
   },
   screening_reminder: {
-    name: 'hire_screening_reminder',
-    when: 'Reminder when the candidate has not talked to Tara yet',
-    body: 'Hi {{1}}, a quick reminder: your short voice conversation with Tara for the {{2}} role is still waiting. It takes about 5 minutes: {{3}} The link works until {{4}}. We look forward to hearing from you.',
-    params: ['first name', 'role', 'Tara link', 'last day the link works'],
-    example: ['Priya', 'Graphic Designer', 'https://interview.theeyelevelstudio.com/c/abc123', '15 Dec 2026'],
+    name: 'el_tara_reminder',
+    when: 'Candidate has not talked to Tara yet (reminders)',
+    body: `Hi {{1}}, a friendly reminder 😊
+
+Your short voice conversation with Tara for the *{{2}}* role is still waiting for you. It takes only about 5 minutes.
+
+📅 The link works until *{{3}}*.
+
+Tap the button below whenever you are ready.`,
+    footer: FOOTER,
+    button: { text: 'Talk to Tara', path: '/c/{{1}}', example: 'k3Jd8sLq0aZx' },
+    params: ['first name', 'role', 'last day the link works'],
+    example: ['Priya', 'Graphic Designer', 'Mon, 14 Dec'],
   },
   interview_invite: {
-    name: 'hire_interview_invite',
+    name: 'el_interview_invite',
     when: 'Invitation to book an interview slot',
-    body: 'Hi {{1}}, we would like to meet you for an in-person interview for the {{2}} role at {{3}}. Please pick a time that suits you here: {{4}} See you soon.',
-    params: ['first name', 'role', 'company', 'booking link'],
-    example: ['Priya', 'Graphic Designer', 'EyeLevel Growth Studio', 'https://interview.theeyelevelstudio.com/c/abc123'],
+    body: `Hi {{1}} 🎉
+
+We would like to meet you for an in-person interview for the *{{2}}* role at [company].
+
+Please pick a date and time that suits you using the button below.
+
+See you soon!`,
+    footer: FOOTER,
+    button: { text: 'Book my interview', path: '/c/{{1}}', example: 'k3Jd8sLq0aZx' },
+    params: ['first name', 'role'],
+    example: ['Priya', 'Graphic Designer'],
   },
   interview_confirmed: {
-    name: 'hire_interview_confirmed',
+    name: 'el_interview_booked',
     when: 'Candidate booked (or changed) an interview slot',
-    body: 'Hi {{1}}, your interview for the {{2}} role is booked for {{3}} at {{4}}. Venue: {{5}}. To change the time, use this link: {{6}} We look forward to meeting you.',
-    params: ['first name', 'role', 'day', 'time', 'venue', 'manage link'],
-    example: ['Priya', 'Graphic Designer', 'Monday, 14 Dec', '11:00 AM', '43, 2nd Cross Street, Defence Colony, Chennai', 'https://interview.theeyelevelstudio.com/c/abc123'],
+    body: `Hi {{1}}, your interview is confirmed ✅
+
+*Role:* {{2}}
+*Date:* {{3}}
+*Time:* {{4}}
+*Venue:* {{5}}
+
+Please bring your CV and samples of your work. If you need to change the time, use the button below.
+
+We look forward to meeting you!`,
+    footer: FOOTER,
+    button: { text: 'Change time', path: '/c/{{1}}', example: 'k3Jd8sLq0aZx' },
+    params: ['first name', 'role', 'date', 'time', 'venue'],
+    example: ['Priya', 'Graphic Designer', 'Monday, 14 Dec', '11:00 AM IST', '43, 2nd Cross Street, Defence Colony, Ekkatuthangal, Chennai 600032'],
   },
   interview_today: {
-    name: 'hire_interview_today',
+    name: 'el_interview_today',
     when: 'Morning of the interview',
-    body: 'Good morning {{1}}, a reminder that your interview for the {{2}} role is today at {{3}}. Venue: {{4}}. Please bring your CV and samples of your work. See you soon.',
+    body: `Good morning {{1}} ☀️
+
+A reminder that your interview for the *{{2}}* role is *today at {{3}}*.
+
+📍 {{4}}
+
+Please bring your CV and samples of your work. See you soon!`,
+    footer: FOOTER,
     params: ['first name', 'role', 'time', 'venue'],
-    example: ['Priya', 'Graphic Designer', '11:00 AM', '43, 2nd Cross Street, Defence Colony, Chennai'],
+    example: ['Priya', 'Graphic Designer', '11:00 AM IST', '43, 2nd Cross Street, Defence Colony, Ekkatuthangal, Chennai 600032'],
   },
   team_new_lead: {
-    name: 'hire_team_new_lead',
-    when: 'Team: a new candidate for your job was scored',
-    body: 'Hi {{1}}, a new candidate is waiting for your decision. {{2}} applied for {{3}}, AI fit score {{4}}. Review the application here: {{5}} Thank you.',
-    params: ['team member first name', 'candidate name', 'role', 'AI score', 'candidate page link'],
-    example: ['Thanujaa', 'Priya Kumar', 'Social Media Intern', '8/10', 'https://interview.theeyelevelstudio.com/admin/candidates/1'],
+    name: 'el_team_new_candidate',
+    when: 'Team: a new candidate for your job was scored by AI',
+    body: `Hi {{1}}, a new candidate is waiting for your review 📋
+
+*Name:* {{2}}
+*Role:* {{3}}
+*AI fit score:* {{4}}
+
+Tap the button below to open the application and decide.`,
+    footer: FOOTER,
+    button: { text: 'Review candidate', path: '/admin/candidates/{{1}}', example: '3f1c9a52-7d4e-4b8a-9c11-2e5f6a7b8c9d' },
+    params: ['team member first name', 'candidate name', 'role', 'AI score'],
+    example: ['Thanujaa', 'Priya Kumar', 'Social Media Intern', '8/10'],
   },
   team_lead_digest: {
-    name: 'hire_team_lead_digest',
+    name: 'el_team_new_candidates',
     when: 'Team: several new candidates at once',
-    body: 'Hi {{1}}, {{2}} new candidates are waiting for your decision. Review them here: {{3}} Thank you.',
-    params: ['team member first name', 'number of candidates', 'list link'],
-    example: ['Thanujaa', '5', 'https://interview.theeyelevelstudio.com/admin/candidates'],
+    body: `Hi {{1}}, *{{2}} new candidates* are waiting for your review 📋
+
+Tap the button below to see the list and decide on each one.`,
+    footer: FOOTER,
+    button: { text: 'Review candidates', path: '/admin/candidates?owner=me&stage=ai_scored' },
+    params: ['team member first name', 'number of candidates'],
+    example: ['Thanujaa', '5'],
   },
   team_interview_booked: {
-    name: 'hire_team_interview_booked',
+    name: 'el_team_interview_booked',
     when: 'Team: a candidate booked an interview with you',
-    body: 'Hi {{1}}, {{2}} has booked an interview for the {{3}} role on {{4}} at {{5}}. Candidate details: {{6}} It is also in your Google Calendar.',
-    params: ['interviewer first name', 'candidate name', 'role', 'day', 'time', 'candidate page link'],
-    example: ['Thanujaa', 'Priya Kumar', 'Social Media Intern', 'Monday, 14 Dec', '11:00 AM', 'https://interview.theeyelevelstudio.com/admin/candidates/1'],
+    body: `Hi {{1}}, a new interview has been booked with you 📅
+
+*Candidate:* {{2}}
+*Role:* {{3}}
+*Date:* {{4}}
+*Time:* {{5}}
+
+It is also in your Google Calendar. Tap the button below to see the candidate's details.`,
+    footer: FOOTER,
+    button: { text: 'View candidate', path: '/admin/candidates/{{1}}', example: '3f1c9a52-7d4e-4b8a-9c11-2e5f6a7b8c9d' },
+    params: ['interviewer first name', 'candidate name', 'role', 'date', 'time'],
+    example: ['Thanujaa', 'Priya Kumar', 'Social Media Intern', 'Monday, 14 Dec', '11:00 AM IST'],
   },
 } as const satisfies Record<string, WaTemplate>;
 
 export type WaTemplateKey = keyof typeof WA_TEMPLATES;
 export const WA_TEMPLATE_KEYS = Object.keys(WA_TEMPLATES) as WaTemplateKey[];
+
+/** A template as it is pasted into WhatsApp Manager: company name filled in, button url complete. */
+export function waTemplateText(key: WaTemplateKey, company: string, appUrl: string) {
+  const t: WaTemplate = WA_TEMPLATES[key];
+  const fill = (s: string) => s.replaceAll('[company]', company);
+  const base = appUrl.replace(/\/$/, '');
+  const button = t.button
+    ? {
+        text: t.button.text,
+        url: `${base}${t.button.path}`,
+        dynamic: t.button.path.includes('{{1}}'),
+        example: t.button.example ? `${base}${t.button.path.replace('{{1}}', t.button.example)}` : null,
+      }
+    : null;
+  return { key, name: t.name, when: t.when, body: fill(t.body), footer: fill(t.footer), button, params: t.params, example: t.example };
+}
+
+/** Whether the template's button needs a value for each message (the candidate's link, the application id). */
+export const waButtonIsDynamic = (key: WaTemplateKey) => !!(WA_TEMPLATES[key] as WaTemplate).button?.path.includes('{{1}}');
 
 /**
  * A phone number as WhatsApp wants it: country code and number, digits only ("919876543210"). Indian numbers are

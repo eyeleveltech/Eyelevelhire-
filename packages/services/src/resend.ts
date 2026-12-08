@@ -8,7 +8,7 @@ import { badRequest, notFound } from './errors.ts';
 import { sendEmail, type SendOutcome } from './mail.ts';
 import type { Deps } from './providers.ts';
 import { screeningDeadline } from './screening.ts';
-import { sendWhatsApp, type WaOutcome } from './whatsapp.ts';
+import { linkCode, sendWhatsApp, type WaOutcome } from './whatsapp.ts';
 
 export type ResendKind = 'screening_link' | 'invitation' | 'confirmation';
 
@@ -26,7 +26,6 @@ export async function resendEmail(deps: Deps, actor: Actor, applicationId: strin
   if (!to && !phone) throw badRequest('This candidate has no email address or phone number.');
   const stamp = deps.now().getTime();
   const tz = c.settings.company.timezone;
-  const company = c.settings.company.companyName;
   const base = { orgId: actor.orgId, applicationId: c.app.id };
   let email: SendOutcome | 'none' = 'none';
   let whatsapp: WaOutcome;
@@ -37,21 +36,21 @@ export async function resendEmail(deps: Deps, actor: Actor, applicationId: strin
     const until = localDate(screeningDeadline(c), tz);
     const key = `screening_link:${c.app.id}:manual:${stamp}`;
     if (to) email = await sendEmail(deps, { ...base, key: 'screening_link', idempotencyKey: key, to, vars: { ...p.vars, until }, data: p.data });
-    whatsapp = await sendWhatsApp(deps, { ...base, key: 'screening_link', idempotencyKey: key, to: phone, group: 'screeningLink', params: [p.vars.first_name, p.vars.role, company, link, until] });
+    whatsapp = await sendWhatsApp(deps, { ...base, key: 'screening_link', idempotencyKey: key, to: phone, group: 'screeningLink', params: [p.vars.first_name, p.vars.role, until], button: linkCode(link) });
   } else if (kind === 'invitation') {
     if (!['shortlisted', 'screening_sent', 'screening_done'].includes(c.app.stage) || c.booking) throw badRequest('The booking invitation is for candidates who have not booked yet.');
     const link = await mintLink(deps.db, deps.config.appUrl, actor.orgId, c.app.id, deps.now());
     const p = candidateEmailParts(c, { link });
     const key = `invitation:${c.app.id}:manual:${stamp}`;
     if (to) email = await sendEmail(deps, { ...base, key: 'invitation', idempotencyKey: key, to, vars: { ...p.vars, screened: c.app.stage === 'screening_done' }, data: p.data });
-    whatsapp = await sendWhatsApp(deps, { ...base, key: 'interview_invite', idempotencyKey: key, to: phone, group: 'booking', params: [p.vars.first_name, p.vars.role, company, link] });
+    whatsapp = await sendWhatsApp(deps, { ...base, key: 'interview_invite', idempotencyKey: key, to: phone, group: 'booking', params: [p.vars.first_name, p.vars.role], button: linkCode(link) });
   } else {
     if (!c.booking) throw badRequest('There is no booked interview to confirm.');
     const link = await mintLink(deps.db, deps.config.appUrl, actor.orgId, c.app.id, deps.now());
     const p = candidateEmailParts(c, { link });
     const key = `confirmation:${c.booking.id}:manual:${stamp}`;
     if (to) email = await sendEmail(deps, { ...base, key: 'confirmation', idempotencyKey: key, to, vars: p.vars, data: p.data });
-    whatsapp = await sendWhatsApp(deps, { ...base, key: 'interview_confirmed', idempotencyKey: key, to: phone, group: 'booking', params: [p.vars.first_name, p.vars.role, p.vars.day, `${p.vars.time} ${p.vars.tz}`.trim(), venueLine(c), link] });
+    whatsapp = await sendWhatsApp(deps, { ...base, key: 'interview_confirmed', idempotencyKey: key, to: phone, group: 'booking', params: [p.vars.first_name, p.vars.role, p.vars.day, `${p.vars.time} ${p.vars.tz}`.trim(), venueLine(c)], button: linkCode(link) });
   }
   await audit(deps.db, actor, 'email.resent', { type: 'application', id: c.app.id }, null, { kind, outcome: email, whatsapp });
   return { email, whatsapp };

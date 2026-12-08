@@ -108,16 +108,19 @@ describe('Tara link on WhatsApp', () => {
     const id = await shortlisted({ email: 'priya1@example.com', phone: '+91 98765 43210' });
     expect(await stageOf(id)).toBe('screening_sent');
     expect(world.mailer.to('priya1@example.com')).toHaveLength(1);
-    const sent = world.whatsapp.to('919876543210').filter((m) => m.name === 'hire_screening_link');
+    const sent = world.whatsapp.to('919876543210').filter((m) => m.name === 'el_tara_link');
     expect(sent).toHaveLength(1);
     expect(sent[0]!.language).toBe('en');
-    expect(sent[0]!.params.slice(0, 3)).toEqual(['Priya', 'Graphic Designer', 'EyeLevel Growth Studio']);
-    expect(sent[0]!.params[3]).toMatch(/^http:\/\/localhost:4000\/c\/[A-Za-z0-9_-]+$/);
-    expect(sent[0]!.params[4]).toBeTruthy();
+    expect(sent[0]!.params.slice(0, 2)).toEqual(['Priya', 'Graphic Designer']);
+    expect(sent[0]!.params[2]).toBeTruthy(); // the last day the link works
+    // the "Talk to Tara" button gets the candidate's own link code
+    const emailLink = /\/c\/([A-Za-z0-9_-]+)/.exec(world.mailer.to('priya1@example.com')[0]!.html)![1]!;
+    expect(sent[0]!.button).toBe(emailLink); // the same link as in the email
     const rows = await waRows(id);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: 'sent', templateKey: 'screening_link', toAddress: '919876543210', providerMessageId: expect.stringMatching(/^wamid-/) });
-    expect(rows[0]!.subject).toContain('thank you for applying for the Graphic Designer role');
+    expect(rows[0]!.subject).toContain('Thank you for applying for the *Graphic Designer* role at EyeLevel Growth Studio');
+    expect(rows[0]!.subject).toContain(`[Talk to Tara: ${ORIGIN}/c/${sent[0]!.button}]`);
   });
 
   it('reaches a candidate with no email address (and the application moves on)', async () => {
@@ -168,7 +171,7 @@ describe('Tara link on WhatsApp', () => {
     const id = await shortlisted({ email: 'priya7@example.com', phone: '9000000007' });
     advance(25 * 60);
     await drain();
-    expect(world.whatsapp.to('919000000007').map((m) => m.name)).toEqual(['hire_screening_link', 'hire_screening_reminder']);
+    expect(world.whatsapp.to('919000000007').map((m) => m.name)).toEqual(['el_tara_link', 'el_tara_reminder']);
     expect((await waRows(id)).map((r) => r.templateKey).sort()).toEqual(['screening_link', 'screening_reminder']);
   });
 });
@@ -185,9 +188,10 @@ describe('team alerts on WhatsApp', () => {
     expect(await stageOf(id)).toBe('ai_scored');
     advance(3);
     await drain();
-    const lead = world.whatsapp.to('919840011111').filter((m) => m.name === 'hire_team_new_lead');
+    const lead = world.whatsapp.to('919840011111').filter((m) => m.name === 'el_team_new_candidate');
     expect(lead).toHaveLength(1);
-    expect(lead[0]!.params).toEqual(['Thanujaa', 'Kavya Nair', 'Graphic Designer', '8/10', `${ORIGIN}/admin/candidates/${id}`]);
+    expect(lead[0]!.params).toEqual(['Thanujaa', 'Kavya Nair', 'Graphic Designer', '8/10']);
+    expect(lead[0]!.button).toBe(id); // "Review candidate" opens /admin/candidates/<id>
     await putSection(database.db, sys(), 'ai', { ...ai, autoScore: false });
   });
 });
@@ -205,7 +209,13 @@ describe('Settings > Integrations: WhatsApp', () => {
     const g = (await call('GET', '/integrations')).json();
     expect(g.whatsapp).toMatchObject({ connected: true, phoneNumberId: '123456789012345', language: 'en_US', tokenHint: 'EAAGxx...xxxx' });
     expect(JSON.stringify(g)).not.toContain('x'.repeat(20));
-    expect(g.whatsapp.templates.map((t: { name: string }) => t.name)).toContain('hire_screening_link');
+    const tara = g.whatsapp.templates.find((t: { name: string }) => t.name === 'el_tara_link');
+    expect(tara.body).toContain('at EyeLevel Growth Studio.');
+    expect(tara.body).not.toContain('[company]');
+    expect(tara.footer).toBe('EyeLevel Growth Studio · Hiring team');
+    expect(tara.button).toEqual({ text: 'Talk to Tara', url: `${ORIGIN}/c/{{1}}`, dynamic: true, example: `${ORIGIN}/c/k3Jd8sLq0aZx` });
+    const digest = g.whatsapp.templates.find((t: { name: string }) => t.name === 'el_team_new_candidates');
+    expect(digest.button).toMatchObject({ dynamic: false, url: `${ORIGIN}/admin/candidates?owner=me&stage=ai_scored` });
   });
 
   it('tests the connection and sends a test message', async () => {
@@ -215,7 +225,10 @@ describe('Settings > Integrations: WhatsApp', () => {
     expect(world.whatsapp.sent.at(-1)).toMatchObject({ to: '919876543210', name: 'hello_world', language: 'en_US', params: [] });
     const t = (await call('POST', '/integrations/whatsapp/send-test', { to: '98765 43210', template: 'interview_today' })).json();
     expect(t).toMatchObject({ ok: true });
-    expect(world.whatsapp.sent.at(-1)).toMatchObject({ name: 'hire_interview_today', params: ['Priya', 'Graphic Designer', '11:00 AM', expect.any(String)] });
+    expect(world.whatsapp.sent.at(-1)).toMatchObject({ name: 'el_interview_today', params: ['Priya', 'Graphic Designer', '11:00 AM IST', expect.any(String)] });
+    expect(world.whatsapp.sent.at(-1)!.button).toBeUndefined();
+    await call('POST', '/integrations/whatsapp/send-test', { to: '98765 43210', template: 'screening_link' });
+    expect(world.whatsapp.sent.at(-1)).toMatchObject({ name: 'el_tara_link', button: 'k3Jd8sLq0aZx' });
     expect((await call('POST', '/integrations/whatsapp/send-test', { to: '12345' })).statusCode).toBe(400);
   });
 });

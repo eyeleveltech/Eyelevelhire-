@@ -223,9 +223,11 @@ Tara link on WhatsApp.
    (The token on the API Setup page expires after 24 hours: fine for a first try, not for running.)
 5. **Templates**: WhatsApp only lets a business start a chat with a template Meta approved. The admin panel lists the 8
    the app uses (**Settings → Integrations → WhatsApp → Templates to create**, with Copy buttons). In **WhatsApp
-   Manager → Message templates → Create**, for each: category **Utility**, language **English** (code `en`), the name
-   and body exactly as shown, and the sample values shown when Meta asks for examples. No header, footer or buttons.
-   Approval usually takes minutes to a few hours.
+   Manager → Message templates → Create template**, for each: category **Utility**, type **Default**, language
+   **English** (code `en`; all 8 in the same language), then copy the **name**, **body** and **footer**. Where a button
+   is shown, add a **Visit website** button with that text and URL (URL type **Dynamic** when it ends in `{{1}}`).
+   Enter the sample values shown when Meta asks. Approval usually takes minutes to a few hours.
+   Names of deleted templates cannot be reused for 30 days, so the names start with `el_` (older `hire_*` ones can be deleted).
 
 ### Connect it in the admin panel
 
