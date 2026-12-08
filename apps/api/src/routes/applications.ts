@@ -157,7 +157,7 @@ export async function applicationRoutes(app: FastifyInstance) {
     const row = await loadOwn(req, z.string().uuid().parse(req.params.id));
     const [cand] = await db.select().from(candidates).where(eq(candidates.id, row.candidateId));
     const screenings = await db
-      .select({ id: screeningSessions.id, status: screeningSessions.status, startedAt: screeningSessions.startedAt, completedAt: screeningSessions.completedAt, candidateTurns: screeningSessions.candidateTurns, summary: screeningSessions.summary, collected: screeningSessions.collected, conversationId: screeningSessions.conversationId })
+      .select({ id: screeningSessions.id, status: screeningSessions.status, startedAt: screeningSessions.startedAt, completedAt: screeningSessions.completedAt, candidateTurns: screeningSessions.candidateTurns, summary: screeningSessions.summary, collected: screeningSessions.collected, conversationId: screeningSessions.conversationId, durationSecs: screeningSessions.durationSecs })
       .from(screeningSessions)
       .where(eq(screeningSessions.applicationId, row.id))
       .orderBy(desc(screeningSessions.startedAt));

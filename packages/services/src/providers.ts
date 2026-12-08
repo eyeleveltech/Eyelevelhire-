@@ -83,14 +83,19 @@ export interface VoiceConversation {
   status: string; // initiated | in-progress | processing | done | failed
   /** Whatever the browser sent when it started the call (dynamic variables). Used to tie it to a candidate. */
   clientData: unknown;
-  transcript: { role: string; message: string }[];
+  /** at = seconds into the call, when ElevenLabs gives it. */
+  transcript: { role: string; message: string; at?: number | null }[];
   dataCollection: Record<string, unknown>;
   summary: string;
+  durationSecs?: number | null;
+  hasAudio?: boolean;
 }
 export interface Voice {
   agentId: string;
   signedUrl(): Promise<string>;
   getConversation(id: string): Promise<VoiceConversation>;
+  /** The call's recording, or null when ElevenLabs has none (not kept, or deleted). */
+  getAudio(id: string): Promise<{ data: Buffer; contentType: string } | null>;
 }
 
 /** Meta's WhatsApp Cloud API: approved templates only (a business cannot start a chat with free text). */

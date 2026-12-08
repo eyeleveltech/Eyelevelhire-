@@ -23,6 +23,7 @@ import { templateRoutes } from './routes/templates.ts';
 import { aiRoutes } from './routes/ai.ts';
 import { opsRoutes } from './routes/ops.ts';
 import { interviewRoutes } from './routes/interviews.ts';
+import { screeningRoutes } from './routes/screenings.ts';
 import { staticRoutes } from './routes/static.ts';
 
 declare module 'fastify' {
@@ -107,6 +108,7 @@ export async function buildApp({ db, env, logger = true, deps }: AppDeps): Promi
   await app.register(aiRoutes, { prefix: '/v1' });
   await app.register(opsRoutes, { prefix: '/v1' });
   await app.register(interviewRoutes, { prefix: '/v1' });
+  await app.register(screeningRoutes, { prefix: '/v1' });
   await app.register(staticRoutes);
 
   return app;

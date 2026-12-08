@@ -26,6 +26,13 @@ export class ElevenLabsVoice implements Voice {
   async getConversation(id: string): Promise<VoiceConversation> {
     return parseConversation(await this.api<RawConversation>(`/v1/convai/conversations/${encodeURIComponent(id)}`));
   }
+
+  async getAudio(id: string): Promise<{ data: Buffer; contentType: string } | null> {
+    const r = await fetch(`https://api.elevenlabs.io/v1/convai/conversations/${encodeURIComponent(id)}/audio`, { headers: { 'xi-api-key': this.apiKey }, signal: AbortSignal.timeout(30_000) });
+    if (r.status === 404 || r.status === 422) return null;
+    if (!r.ok) throw new Error(`ElevenLabs ${r.status} ${(await r.text()).slice(0, 200)}`);
+    return { data: Buffer.from(await r.arrayBuffer()), contentType: r.headers.get('content-type') || 'audio/mpeg' };
+  }
 }
 
 export interface RawConversation {
@@ -33,8 +40,10 @@ export interface RawConversation {
   agent_id?: string;
   status?: string;
   conversation_initiation_client_data?: unknown;
-  transcript?: { role?: string; message?: string | null }[];
+  transcript?: { role?: string; message?: string | null; time_in_call_secs?: number | null }[];
   analysis?: { data_collection_results?: Record<string, { value?: unknown }>; transcript_summary?: string } | null;
+  metadata?: { call_duration_secs?: number | null } | null;
+  has_audio?: boolean;
 }
 
 export function parseConversation(c: RawConversation): VoiceConversation {
@@ -44,9 +53,11 @@ export function parseConversation(c: RawConversation): VoiceConversation {
     agentId: c.agent_id ?? '',
     status: c.status ?? '',
     clientData: c.conversation_initiation_client_data ?? {},
-    transcript: (c.transcript ?? []).map((t) => ({ role: t.role ?? '', message: t.message ?? '' })),
+    transcript: (c.transcript ?? []).map((t) => ({ role: t.role ?? '', message: t.message ?? '', at: typeof t.time_in_call_secs === 'number' ? t.time_in_call_secs : null })),
     dataCollection: Object.fromEntries(Object.entries(dc).map(([k, v]) => [k, v?.value])),
     summary: c.analysis?.transcript_summary ?? '',
+    durationSecs: typeof c.metadata?.call_duration_secs === 'number' ? c.metadata.call_duration_secs : null,
+    hasAudio: c.has_audio ?? undefined,
   };
 }
 

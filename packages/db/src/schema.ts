@@ -189,6 +189,12 @@ export interface ExtractedProfile {
   education?: string;
 }
 
+export interface TranscriptTurn {
+  role: string; // agent | user
+  message: string;
+  at: number | null; // seconds into the call
+}
+
 export interface SaidProfile {
   location?: string;
   candidateStatus?: string; // fresher / working
@@ -340,6 +346,9 @@ export const screeningSessions = pgTable(
     candidateTurns: integer('candidate_turns').notNull().default(0),
     collected: jsonb('collected').notNull().default({}),
     summary: text('summary').notNull().default(''),
+    /** The whole conversation, turn by turn (filled when the result comes back; older calls on first view). */
+    transcript: jsonb('transcript').$type<TranscriptTurn[]>().notNull().default([]),
+    durationSecs: integer('duration_secs'),
     startedAt: created(),
     completedAt: ts('completed_at'),
   },

@@ -3,7 +3,7 @@
 // ElevenLabs posts it to our webhook (so it is saved even when the candidate closes the page early).
 import { and, eq } from 'drizzle-orm';
 import { localDate } from '@eyelevel/core';
-import { applications, screeningSessions, type SaidProfile } from '@eyelevel/db';
+import { applications, screeningSessions, type SaidProfile, type TranscriptTurn } from '@eyelevel/db';
 import { moveStageTx } from './applications.ts';
 import { audit } from './audit.ts';
 import { firstName, loadApp, roleOf, screeningOn, systemActor, type AppContext } from './context.ts';
@@ -133,6 +133,10 @@ export async function screeningWebhook(deps: Deps, conv: VoiceConversation): Pro
   return true;
 }
 
+/** The conversation turn by turn, as stored with the session (empty turns, e.g. tool calls, left out). */
+export const turnsOf = (conv: VoiceConversation): TranscriptTurn[] =>
+  conv.transcript.filter((t) => t.message.trim()).map((t) => ({ role: t.role, message: t.message.trim(), at: t.at ?? null }));
+
 const val = (dc: Record<string, unknown>, k: string) => dc[k];
 const said = (dc: Record<string, unknown>, k: string) => {
   const x = val(dc, k);
@@ -145,7 +149,7 @@ export async function applyConversation(deps: Deps, c: AppContext, sessionId: st
   const userTurns = conv.transcript.filter((x) => x.role === 'user' && x.message.trim()).length;
   const orgId = c.app.orgId;
   if (userTurns < c.settings.screening.minCandidateTurns) {
-    await deps.db.update(screeningSessions).set({ status: 'ended_early', conversationId: conv.id || null, candidateTurns: userTurns, completedAt: deps.now() }).where(eq(screeningSessions.id, sessionId));
+    await deps.db.update(screeningSessions).set({ status: 'ended_early', conversationId: conv.id || null, candidateTurns: userTurns, transcript: turnsOf(conv), durationSecs: conv.durationSecs ?? null, completedAt: deps.now() }).where(eq(screeningSessions.id, sessionId));
     return { ok: true, done: true, completed: false, interested: true };
   }
   const interested = val(dc, 'interested');
@@ -172,7 +176,7 @@ export async function applyConversation(deps: Deps, c: AppContext, sessionId: st
   await deps.db.transaction(async (tx) => {
     await tx
       .update(screeningSessions)
-      .set({ status: 'completed', conversationId: conv.id || null, candidateTurns: userTurns, collected: dc, summary, completedAt: deps.now() })
+      .set({ status: 'completed', conversationId: conv.id || null, candidateTurns: userTurns, collected: dc, summary, transcript: turnsOf(conv), durationSecs: conv.durationSecs ?? null, completedAt: deps.now() })
       .where(and(eq(screeningSessions.id, sessionId)));
     await tx
       .update(applications)

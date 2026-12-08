@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { ApiError, api } from '../api/client.ts';
 import { useMembers, useNameOf, usePositions } from '../api/hooks.ts';
-import { CLOSED_STAGES, type ApplicationDetail, type Booking, type Evaluation, type SlotRow, type Stage } from '../api/types.ts';
+import { CLOSED_STAGES, type ApplicationDetail, type Booking, type Evaluation, type SlotRow, type Stage, type TranscriptTurn } from '../api/types.ts';
 import { useAuth, useMe } from '../auth.tsx';
 import { FeedbackBlock } from '../components/Feedback.tsx';
 import { RejectionChoice } from '../components/Rejection.tsx';
@@ -765,28 +765,106 @@ function Linkify({ text }: { text: string }) {
   );
 }
 
+/** mm:ss */
+const clock = (secs: number | null | undefined) => (secs == null ? '' : `${Math.floor(secs / 60)}:${String(Math.round(secs % 60)).padStart(2, '0')}`);
+
+/** The answers that matter most, as tags at the top of the panel. */
+function TaraTags({ a }: { a: ApplicationDetail }) {
+  const s = a.saidProfile ?? {};
+  const tags: { label: string; value: string; tone?: string }[] = [];
+  const add = (label: string, v: unknown, tone?: string) => {
+    const value = show(v);
+    if (value) tags.push({ label, value, tone });
+  };
+  add('Lives in', s.location);
+  add('', s.candidateStatus);
+  add('Earns now', s.currentCtc);
+  add('Expects', s.expectedCtc);
+  add('Can join', s.joiningDate);
+  if (s.travelOk === true || s.travelOk === false) tags.push({ label: 'Travel to office', value: s.travelOk ? 'OK' : 'Not OK', tone: s.travelOk ? 'ok' : 'bad' });
+  if (a.onsiteOk !== null) tags.push({ label: 'On-site work', value: a.onsiteOk ? 'OK' : 'Not OK', tone: a.onsiteOk ? 'ok' : 'bad' });
+  if (a.interest) tags.push({ label: 'Interested', value: a.interest === 'yes' ? 'Yes' : a.interest === 'no' ? 'No' : 'Unclear', tone: a.interest === 'yes' ? 'ok' : a.interest === 'no' ? 'bad' : undefined });
+  if (!tags.length) return null;
+  return (
+    <ul className="tags" aria-label="Key answers">
+      {tags.map((t, i) => (
+        <li key={i} className={cx('tag', t.tone && `tag-${t.tone}`)}>
+          {t.label && <span className="tag-l">{t.label}</span>}
+          <b>{t.value}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Transcript({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const q = useQuery({
+    queryKey: ['transcript', id],
+    queryFn: () => api.get<{ transcript: TranscriptTurn[]; durationSecs: number | null; note?: string }>(`/screenings/${id}/transcript`),
+    enabled: open,
+    staleTime: Infinity,
+  });
+  return (
+    <details className="disclosure" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>
+        <ChevronRight aria-hidden /> Full transcript
+      </summary>
+      <div style={{ marginTop: 10 }}>
+        {q.isLoading && <SkeletonBlock lines={4} />}
+        <ErrorNote error={q.error} />
+        {q.data && !q.data.transcript.length && <p className="muted small">{q.data.note ?? 'No transcript was saved for this call.'}</p>}
+        {q.data && q.data.transcript.length > 0 && (
+          <ol className="transcript">
+            {q.data.transcript.map((t, i) => {
+              const tara = t.role !== 'user';
+              return (
+                <li key={i} className={tara ? 'tara' : 'cand'}>
+                  <span className="who">
+                    {tara ? 'Tara' : 'Candidate'}
+                    {t.at != null && <span className="at">{clock(t.at)}</span>}
+                  </span>
+                  <p>{t.message}</p>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+    </details>
+  );
+}
+
 function TaraPanel({ a }: { a: ApplicationDetail }) {
-  const said = a.saidProfile ?? {};
-  const hasSaid = Object.values(said).some((v) => show(v) !== '');
+  const { can } = useAuth();
+  const full = can('applications.read_salary');
   return (
     <Panel title="Conversation with Tara" desc="The voice screening the candidate takes from their link.">
-      {a.screenings.length === 0 && !hasSaid ? (
+      {a.screenings.length === 0 && !a.interest ? (
         <p className="muted small">
           {a.stage === 'screening_sent' ? 'The link was sent. They have not talked to Tara yet.' : 'No conversation yet.'}
         </p>
       ) : (
         <div className="stack">
+          <TaraTags a={a} />
           {a.screenings.map((s, i) => (
             <div key={s.id} className="stack sm" style={i ? { borderTop: '1px solid var(--line)', paddingTop: 14 } : undefined}>
               <div className="row" style={{ gap: 8 }}>
                 <Badge tone={s.status === 'completed' ? 'ok' : s.status === 'failed' ? 'danger' : 'warn'}>{SCREENING_LABEL[s.status] ?? s.status}</Badge>
                 <span className="muted xs">
-                  {fmtDateTime(s.startedAt)} · {s.candidateTurns} {s.candidateTurns === 1 ? 'reply' : 'replies'} from the candidate
+                  {fmtDateTime(s.startedAt)}
+                  {s.durationSecs ? ` · ${clock(s.durationSecs)} long` : ''} · {s.candidateTurns} {s.candidateTurns === 1 ? 'reply' : 'replies'} from the candidate
                 </span>
               </div>
+              {full && s.conversationId && (
+                <audio className="tara-audio" controls preload="none" src={`/v1/screenings/${s.id}/audio`}>
+                  Your browser cannot play the recording.
+                </audio>
+              )}
               {s.summary && <p className="pre small">{s.summary}</p>}
+              {full && s.conversationId && <Transcript id={s.id} />}
               {Object.keys(s.collected ?? {}).length > 0 && (
-                <details className="disclosure" open={i === 0}>
+                <details className="disclosure">
                   <summary>
                     <ChevronRight aria-hidden /> Answers collected
                   </summary>
@@ -797,20 +875,7 @@ function TaraPanel({ a }: { a: ApplicationDetail }) {
               )}
             </div>
           ))}
-          {hasSaid && (
-            <div>
-              <h3 className="small strong" style={{ marginBottom: 6 }}>
-                What they told Tara
-              </h3>
-              <KeyValues obj={said} />
-            </div>
-          )}
-          {(a.interest || a.onsiteOk !== null) && (
-            <div className="row small" style={{ gap: 8 }}>
-              {a.interest && <Badge tone={a.interest === 'yes' ? 'ok' : a.interest === 'no' ? 'danger' : 'neutral'}>Interested: {a.interest === 'yes' ? 'Yes' : a.interest === 'no' ? 'No' : 'Unclear'}</Badge>}
-              {a.onsiteOk !== null && <Badge tone={a.onsiteOk ? 'ok' : 'danger'}>On-site work: {a.onsiteOk ? 'OK' : 'Not OK'}</Badge>}
-            </div>
-          )}
+          {!full && a.screenings.some((s) => s.conversationId) && <p className="muted xs">The recording and full transcript are shown to HR only (they include pay).</p>}
         </div>
       )}
     </Panel>

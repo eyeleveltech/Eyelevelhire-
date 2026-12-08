@@ -72,10 +72,15 @@ export class FakeVoice implements Voice {
   async signedUrl() {
     return 'wss://example.test/signed';
   }
+  readonly audio = new Map<string, Buffer>();
   async getConversation(id: string) {
     const c = this.conversations.get(id);
     if (!c) throw new Error('ElevenLabs 404');
     return c;
+  }
+  async getAudio(id: string) {
+    const a = this.audio.get(id);
+    return a ? { data: a, contentType: 'audio/mpeg' } : null;
   }
 }
 

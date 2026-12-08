@@ -171,18 +171,49 @@ describe('candidate journey', () => {
       ...world.voice.conversations.get('conv_priya_0001')!,
       status: 'done',
       transcript: [
-        { role: 'agent', message: 'Hi Priya' },
-        { role: 'user', message: 'Hi' },
-        { role: 'user', message: 'Chennai, yes' },
-        { role: 'user', message: 'Six lakhs' },
+        { role: 'agent', message: 'Hi Priya', at: 0 },
+        { role: 'user', message: 'Hi', at: 3 },
+        { role: 'agent', message: '', at: 5 }, // a tool call: no words, not kept
+        { role: 'user', message: 'Chennai, yes', at: 21 },
+        { role: 'user', message: 'Six lakhs', at: 64 },
       ],
       dataCollection: { interested: true, office_ok: true, current_location: 'Chennai', expected_ctc: '6 LPA', candidate_status: 'working' },
       summary: 'Keen, local, available in 30 days.',
+      durationSecs: 252,
     });
+    world.voice.audio.set('conv_priya_0001', Buffer.from('ID3-fake-mp3-bytes-0123456789'));
     expect(await post(`/v1/c/${token}/screening/finish`, { conversationId: 'conv_priya_0001', attempt: 1 })).toMatchObject({ done: true, completed: true, interested: true });
     expect(await stageOf(appId)).toBe('screening_done');
     const [s] = await database.db.select().from(screeningSessions).where(eq(screeningSessions.applicationId, appId));
-    expect(s).toMatchObject({ status: 'completed', candidateTurns: 3 });
+    expect(s).toMatchObject({ status: 'completed', candidateTurns: 3, durationSecs: 252 });
+    expect(s!.transcript).toEqual([
+      { role: 'agent', message: 'Hi Priya', at: 0 },
+      { role: 'user', message: 'Hi', at: 3 },
+      { role: 'user', message: 'Chennai, yes', at: 21 },
+      { role: 'user', message: 'Six lakhs', at: 64 },
+    ]);
+  });
+
+  it('HR can read the full transcript and play the recording', async () => {
+    const [s] = await database.db.select().from(screeningSessions).where(eq(screeningSessions.applicationId, appId));
+    const get = (url: string, headers: Record<string, string> = {}) => app.inject({ method: 'GET', url, headers: { cookie: ownerCookie, ...headers } });
+    const t = (await get(`/v1/screenings/${s!.id}/transcript`)).json();
+    expect(t.durationSecs).toBe(252);
+    expect(t.transcript).toHaveLength(4);
+    const audio = await get(`/v1/screenings/${s!.id}/audio`);
+    expect(audio.statusCode).toBe(200);
+    expect(audio.headers['content-type']).toBe('audio/mpeg');
+    expect(audio.rawPayload.toString()).toBe('ID3-fake-mp3-bytes-0123456789');
+    const part = await get(`/v1/screenings/${s!.id}/audio`, { range: 'bytes=4-7' });
+    expect(part.statusCode).toBe(206);
+    expect(part.headers['content-range']).toBe('bytes 4-7/29');
+    expect(part.rawPayload.toString()).toBe('fake');
+    // older calls (saved before transcripts were kept) are read from ElevenLabs once, then kept
+    await database.db.update(screeningSessions).set({ transcript: [] }).where(eq(screeningSessions.id, s!.id));
+    expect((await get(`/v1/screenings/${s!.id}/transcript`)).json().transcript).toHaveLength(4);
+    // not signed in: nothing
+    expect((await app.inject({ method: 'GET', url: `/v1/screenings/${s!.id}/audio` })).statusCode).toBe(401);
+    expect((await get('/v1/screenings/00000000-0000-4000-8000-000000000000/transcript')).statusCode).toBe(404);
   });
 
   it('sends the booking invitation half an hour after the talk', async () => {

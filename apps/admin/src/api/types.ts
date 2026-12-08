@@ -206,6 +206,13 @@ export interface Screening {
   summary: string;
   collected: Record<string, unknown>;
   conversationId: string | null;
+  durationSecs: number | null;
+}
+
+export interface TranscriptTurn {
+  role: string;
+  message: string;
+  at: number | null;
 }
 
 export interface ApplicationDetail {
