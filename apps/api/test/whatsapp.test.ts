@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
-import { waParam, waPhone } from '@eyelevel/core';
+import { waBring, waParam, waPhone } from '@eyelevel/core';
 import { applications, memberships, messages, openDatabase, positions, users, type Database } from '@eyelevel/db';
 import { MemoryStorage, createApplication, fakeProviders, fakeWorld, getSection, makeDeps, moveStage, putSection, type Deps, type FakeWorld } from '@eyelevel/services';
 import { buildHandlers, startWorker, type RunningWorker } from '@eyelevel/worker';
@@ -100,6 +100,11 @@ describe('phone numbers and values for WhatsApp', () => {
     expect(waParam('')).toBe('-');
     expect(waParam(undefined)).toBe('-');
     expect(waParam(5)).toBe('5');
+  });
+
+  it('asks for the laptop only when the job says so', () => {
+    expect(waBring(true)).toMatch(/^your laptop \(fully charged, for a short practical task after the interview\), your CV/);
+    expect(waBring(false)).toBe('your CV and samples of your work');
   });
 });
 
@@ -225,7 +230,7 @@ describe('Settings > Integrations: WhatsApp', () => {
     expect(world.whatsapp.sent.at(-1)).toMatchObject({ to: '919876543210', name: 'hello_world', language: 'en_US', params: [] });
     const t = (await call('POST', '/integrations/whatsapp/send-test', { to: '98765 43210', template: 'interview_today' })).json();
     expect(t).toMatchObject({ ok: true });
-    expect(world.whatsapp.sent.at(-1)).toMatchObject({ name: 'el_interview_today', params: ['Priya', 'Graphic Designer', '11:00 AM IST', expect.any(String)] });
+    expect(world.whatsapp.sent.at(-1)).toMatchObject({ name: 'el_interview_today', params: ['Priya', 'Graphic Designer', '11:00 AM IST', expect.any(String), expect.stringContaining('your laptop')] });
     expect(world.whatsapp.sent.at(-1)!.button).toBeUndefined();
     await call('POST', '/integrations/whatsapp/send-test', { to: '98765 43210', template: 'screening_link' });
     expect(world.whatsapp.sent.at(-1)).toMatchObject({ name: 'el_tara_link', button: 'k3Jd8sLq0aZx' });

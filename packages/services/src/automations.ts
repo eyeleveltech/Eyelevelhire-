@@ -4,6 +4,7 @@
 import { and, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
 import {
   CLOSED_STAGES,
+  waBring,
   localDate,
   localStamp,
   nextSendTime,
@@ -205,7 +206,7 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     const parts = candidateEmailParts(c, { link });
     const key = `invitation:${c.app.id}:${p.round}`;
     if (to) await sendEmail(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'invitation', idempotencyKey: key, to, vars: { ...parts.vars, screened: afterTalk }, data: parts.data });
-    await sendWhatsApp(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'interview_invite', idempotencyKey: key, to: phone, group: 'booking', params: [parts.vars.first_name, parts.vars.role], button: linkCode(link) });
+    await sendWhatsApp(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'interview_invite', idempotencyKey: key, to: phone, group: 'booking', params: [parts.vars.first_name, parts.vars.role, waBring(c.app.bringLaptop)], button: linkCode(link) });
   }
 
   // ---------------------------------------------------------------- bookings
@@ -228,7 +229,7 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     const link = await mintLink(db, appUrl, orgId, c.app.id, now());
     const parts = candidateEmailParts(c, { link });
     await sendEmail(deps, { orgId, applicationId: c.app.id, key: 'confirmation', idempotencyKey: `confirmation:${b.id}`, to: b.contactEmail, vars: parts.vars, data: parts.data });
-    await sendWhatsApp(deps, { orgId, applicationId: c.app.id, key: 'interview_confirmed', idempotencyKey: `confirmation:${b.id}`, to: candidatePhone(c), group: 'booking', params: [parts.vars.first_name, parts.vars.role, parts.vars.day, `${parts.vars.time} ${parts.vars.tz}`.trim(), venueLine(c)], button: linkCode(link) });
+    await sendWhatsApp(deps, { orgId, applicationId: c.app.id, key: 'interview_confirmed', idempotencyKey: `confirmation:${b.id}`, to: candidatePhone(c), group: 'booking', params: [parts.vars.first_name, parts.vars.role, parts.vars.day, `${parts.vars.time} ${parts.vars.tz}`.trim(), venueLine(c), waBring(c.app.bringLaptop)], button: linkCode(link) });
     await queue.enqueue(db, { name: 'booking.calendar', orgId, payload: { bookingId: b.id, previousBookingId: p.previousBookingId ?? null }, dedupeKey: `calendar:${b.id}` });
     await queue.enqueue(db, { name: 'booking.interviewer', orgId, payload: { bookingId: b.id }, dedupeKey: `interviewer:${b.id}` });
     // the morning-of reminder, unless they booked on the day itself
@@ -360,7 +361,7 @@ export function automationHandlers(deps: Deps): Record<string, TaskHandler> {
     if (localDate(now(), tz) !== localDate(b.startsAt, tz)) return; // the interview moved to another day
     const parts = candidateEmailParts(c);
     await sendEmail(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'day_of', idempotencyKey: `day_of:${b.id}`, to: b.contactEmail, vars: parts.vars, data: parts.data });
-    await sendWhatsApp(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'interview_today', idempotencyKey: `day_of:${b.id}`, to: candidatePhone(c), group: 'reminders', params: [parts.vars.first_name, parts.vars.role, `${parts.vars.time} ${parts.vars.tz}`.trim(), venueLine(c)] });
+    await sendWhatsApp(deps, { orgId: c.app.orgId, applicationId: c.app.id, key: 'interview_today', idempotencyKey: `day_of:${b.id}`, to: candidatePhone(c), group: 'reminders', params: [parts.vars.first_name, parts.vars.role, `${parts.vars.time} ${parts.vars.tz}`.trim(), venueLine(c), waBring(c.app.bringLaptop)] });
   }
 
   /** A cancelled interview: candidate and (if free) interviewer come off the calendar event. */

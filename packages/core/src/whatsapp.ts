@@ -71,13 +71,15 @@ Tap the button below whenever you are ready.`,
 
 We would like to meet you for an in-person interview for the *{{2}}* role at [company].
 
+🎒 *Please bring:* {{3}}.
+
 Please pick a date and time that suits you using the button below.
 
 See you soon!`,
     footer: FOOTER,
     button: { text: 'Book my interview', path: '/c/{{1}}', example: 'k3Jd8sLq0aZx' },
-    params: ['first name', 'role'],
-    example: ['Priya', 'Graphic Designer'],
+    params: ['first name', 'role', 'what to bring (laptop when the job asks for it)'],
+    example: ['Priya', 'Graphic Designer', 'your laptop (fully charged, for a short practical task after the interview), your CV and samples of your work'],
   },
   interview_confirmed: {
     name: 'el_interview_booked',
@@ -89,13 +91,13 @@ See you soon!`,
 *Time:* {{4}}
 *Venue:* {{5}}
 
-Please bring your CV and samples of your work. If you need to change the time, use the button below.
+🎒 *Please bring:* {{6}}.
 
-We look forward to meeting you!`,
+If you need to change the time, use the button below. We look forward to meeting you!`,
     footer: FOOTER,
     button: { text: 'Change time', path: '/c/{{1}}', example: 'k3Jd8sLq0aZx' },
-    params: ['first name', 'role', 'date', 'time', 'venue'],
-    example: ['Priya', 'Graphic Designer', 'Monday, 14 Dec', '11:00 AM IST', '43, 2nd Cross Street, Defence Colony, Ekkatuthangal, Chennai 600032'],
+    params: ['first name', 'role', 'date', 'time', 'venue', 'what to bring (laptop when the job asks for it)'],
+    example: ['Priya', 'Graphic Designer', 'Monday, 14 Dec', '11:00 AM IST', '43, 2nd Cross Street, Defence Colony, Ekkatuthangal, Chennai 600032', 'your laptop (fully charged, for a short practical task after the interview), your CV and samples of your work'],
   },
   interview_today: {
     name: 'el_interview_today',
@@ -106,10 +108,12 @@ A reminder that your interview for the *{{2}}* role is *today at {{3}}*.
 
 📍 {{4}}
 
-Please bring your CV and samples of your work. See you soon!`,
+🎒 *Please bring:* {{5}}.
+
+See you soon!`,
     footer: FOOTER,
-    params: ['first name', 'role', 'time', 'venue'],
-    example: ['Priya', 'Graphic Designer', '11:00 AM IST', '43, 2nd Cross Street, Defence Colony, Ekkatuthangal, Chennai 600032'],
+    params: ['first name', 'role', 'time', 'venue', 'what to bring (laptop when the job asks for it)'],
+    example: ['Priya', 'Graphic Designer', '11:00 AM IST', '43, 2nd Cross Street, Defence Colony, Ekkatuthangal, Chennai 600032', 'your laptop (fully charged, for a short practical task after the interview), your CV and samples of your work'],
   },
   team_new_lead: {
     name: 'el_team_new_candidate',
@@ -173,6 +177,10 @@ export function waTemplateText(key: WaTemplateKey, company: string, appUrl: stri
     : null;
   return { key, name: t.name, when: t.when, body: fill(t.body), footer: fill(t.footer), button, params: t.params, example: t.example };
 }
+
+/** "Please bring: ..." in the interview messages. The laptop is asked for when the job says so, as in the emails. */
+export const waBring = (laptop: boolean) =>
+  laptop ? 'your laptop (fully charged, for a short practical task after the interview), your CV and samples of your work' : 'your CV and samples of your work';
 
 /** Whether the template's button needs a value for each message (the candidate's link, the application id). */
 export const waButtonIsDynamic = (key: WaTemplateKey) => !!(WA_TEMPLATES[key] as WaTemplate).button?.path.includes('{{1}}');

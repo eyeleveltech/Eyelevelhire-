@@ -1,6 +1,6 @@
 // "Send again" from a candidate's page in the admin panel. Each resend gets its own idempotency key, so it is one
 // deliberate extra email (and WhatsApp message, when WhatsApp is connected); the automations' own messages are unaffected.
-import { localDate } from '@eyelevel/core';
+import { localDate, waBring } from '@eyelevel/core';
 import type { Actor } from './audit.ts';
 import { audit } from './audit.ts';
 import { candidateEmail, candidateEmailParts, candidatePhone, loadApp, mintLink, screeningOn, venueLine } from './context.ts';
@@ -43,14 +43,14 @@ export async function resendEmail(deps: Deps, actor: Actor, applicationId: strin
     const p = candidateEmailParts(c, { link });
     const key = `invitation:${c.app.id}:manual:${stamp}`;
     if (to) email = await sendEmail(deps, { ...base, key: 'invitation', idempotencyKey: key, to, vars: { ...p.vars, screened: c.app.stage === 'screening_done' }, data: p.data });
-    whatsapp = await sendWhatsApp(deps, { ...base, key: 'interview_invite', idempotencyKey: key, to: phone, group: 'booking', params: [p.vars.first_name, p.vars.role], button: linkCode(link) });
+    whatsapp = await sendWhatsApp(deps, { ...base, key: 'interview_invite', idempotencyKey: key, to: phone, group: 'booking', params: [p.vars.first_name, p.vars.role, waBring(c.app.bringLaptop)], button: linkCode(link) });
   } else {
     if (!c.booking) throw badRequest('There is no booked interview to confirm.');
     const link = await mintLink(deps.db, deps.config.appUrl, actor.orgId, c.app.id, deps.now());
     const p = candidateEmailParts(c, { link });
     const key = `confirmation:${c.booking.id}:manual:${stamp}`;
     if (to) email = await sendEmail(deps, { ...base, key: 'confirmation', idempotencyKey: key, to, vars: p.vars, data: p.data });
-    whatsapp = await sendWhatsApp(deps, { ...base, key: 'interview_confirmed', idempotencyKey: key, to: phone, group: 'booking', params: [p.vars.first_name, p.vars.role, p.vars.day, `${p.vars.time} ${p.vars.tz}`.trim(), venueLine(c)], button: linkCode(link) });
+    whatsapp = await sendWhatsApp(deps, { ...base, key: 'interview_confirmed', idempotencyKey: key, to: phone, group: 'booking', params: [p.vars.first_name, p.vars.role, p.vars.day, `${p.vars.time} ${p.vars.tz}`.trim(), venueLine(c), waBring(c.app.bringLaptop)], button: linkCode(link) });
   }
   await audit(deps.db, actor, 'email.resent', { type: 'application', id: c.app.id }, null, { kind, outcome: email, whatsapp });
   return { email, whatsapp };
