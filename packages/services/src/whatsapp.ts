@@ -20,6 +20,7 @@ const META_HINTS: Record<number, string> = {
   132016: 'This template is disabled by Meta. Check WhatsApp Manager.',
   131026: 'The number is not on WhatsApp, or cannot receive this message.',
   131030: 'The number is not on the allowed list of the test phone number. Add it in the Meta app, or use your real business number.',
+  131058: "The connection works. hello_world only goes out from Meta's test numbers; a real business number sends only your own approved templates. Test with one of the el_ templates once Meta approves it.",
   131042: 'Meta could not charge the WhatsApp account. Add a payment method in WhatsApp Manager.',
   133010: 'The business phone number is not registered with the Cloud API yet.',
 };

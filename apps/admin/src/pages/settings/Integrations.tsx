@@ -460,7 +460,7 @@ function WhatsAppCard({ w, emailsOn }: { w: Integrations['whatsapp']; emailsOn: 
   const [language, setLanguage] = useState(w.language);
   const [confirm, setConfirm] = useState(false);
   const [testTo, setTestTo] = useState('');
-  const [testTemplate, setTestTemplate] = useState('hello_world');
+  const [testTemplate, setTestTemplate] = useState('screening_link');
   useEffect(() => setPhoneId(w.phoneNumberId ?? ''), [w.phoneNumberId]);
   useEffect(() => setLanguage(w.language), [w.language]);
   const save = useMutation({
@@ -525,13 +525,13 @@ function WhatsAppCard({ w, emailsOn }: { w: Integrations['whatsapp']; emailsOn: 
             <h3 className="small strong" style={{ margin: 0 }}>Send a test message</h3>
             <div className="form-grid">
               <TextField label="To (mobile number)" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="98765 43210" hint="Indian numbers need no +91. With a Meta test number, only numbers on its allowed list receive it." />
-              <SelectField label="Message" value={testTemplate} onChange={(e) => setTestTemplate(e.target.value)} hint="hello_world comes with every new WhatsApp account. The others show whether Meta has approved yours.">
-                <option value="hello_world">hello_world (Meta's sample)</option>
+              <SelectField label="Message" value={testTemplate} onChange={(e) => setTestTemplate(e.target.value)} hint="Your templates work once Meta shows them as Active. hello_world works only from a Meta test number, not from your real business number.">
                 {w.templates.map((t) => (
                   <option key={t.key} value={t.key}>
                     {t.name}
                   </option>
                 ))}
+                <option value="hello_world">hello_world (Meta test numbers only)</option>
               </SelectField>
             </div>
             <div>
