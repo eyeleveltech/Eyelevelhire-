@@ -274,4 +274,19 @@ describe('Settings > Integrations: WhatsApp', () => {
     expect(world.whatsapp.sent.at(-1)).toMatchObject({ name: 'el_tara_link', button: 'k3Jd8sLq0aZx' });
     expect((await call('POST', '/integrations/whatsapp/send-test', { to: '12345' })).statusCode).toBe(400);
   });
+
+  it('the test message still goes out from an older template, and says what to update', async () => {
+    // el_interview_booked approved before "Please bring" was added (Meta 132000: 6 sent, 5 expected)
+    world.whatsapp.approvedParams.set('el_interview_booked', 5);
+    try {
+      const r = (await call('POST', '/integrations/whatsapp/send-test', { to: '98765 43210', template: 'interview_confirmed' })).json();
+      expect(r.ok).toBe(true);
+      expect(r.message).toContain('it has 5 values and the app now sends 6');
+      expect(r.message).toContain('what to bring');
+      expect(world.whatsapp.sent.at(-1)).toMatchObject({ name: 'el_interview_booked' });
+      expect(world.whatsapp.sent.at(-1)!.params).toHaveLength(5);
+    } finally {
+      world.whatsapp.approvedParams.clear();
+    }
+  });
 });

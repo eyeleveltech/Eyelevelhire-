@@ -11,6 +11,7 @@ import {
   getSettings,
   googleAuthUrl,
   keyHint,
+  olderTemplateParams,
   readIntegration,
   removeIntegration,
   runIntake,
@@ -116,13 +117,33 @@ export async function integrationRoutes(app: FastifyInstance) {
     const p = await deps.providers(actor.orgId);
     if (!p.whatsapp) throw badRequest('Connect WhatsApp first.');
     const t: WaTemplate | null = body.template === 'hello_world' ? null : WA_TEMPLATES[body.template];
+    const name = t ? t.name : 'hello_world';
+    const language = t ? p.whatsapp.language : 'en_US';
+    const params: string[] = t ? [...t.example] : [];
+    const button = t?.button?.path.includes('{{1}}') ? t.button.example : undefined;
+    // the template in WhatsApp Manager may be an older version with fewer values: real messages still go out without
+    // the newest ones (whatsapp.ts), so the test does the same and says what to update
+    let older: number | null = null;
     try {
-      await p.whatsapp.sendTemplate(to, t ? t.name : 'hello_world', t ? p.whatsapp.language : 'en_US', t ? [...t.example] : [], t?.button?.path.includes('{{1}}') ? t.button.example : undefined);
+      try {
+        await p.whatsapp.sendTemplate(to, name, language, params, button);
+      } catch (err) {
+        older = olderTemplateParams(err);
+        if (older === null || older >= params.length) throw err;
+        await p.whatsapp.sendTemplate(to, name, language, params.slice(0, older), button);
+      }
     } catch (err) {
       return { ok: false, message: (err as Error).message.slice(0, 400) };
     }
     await audit(db, actor, 'integration.whatsapp_test', { type: 'integration', id: 'whatsapp' }, null, { template: body.template });
-    return { ok: true, message: `Sent "${t ? t.name : 'hello_world'}" to +${to}. It should arrive within a minute.` };
+    if (t && older !== null) {
+      const missing = t.params.slice(older).join(', ');
+      return {
+        ok: true,
+        message: `Sent "${name}" to +${to}, but the version approved in WhatsApp Manager is older: it has ${older} values and the app now sends ${params.length}. Messages still go out, without the last one (${missing}). To add it back, edit "${name}" in WhatsApp Manager so its text matches the one shown here.`,
+      };
+    }
+    return { ok: true, message: `Sent "${name}" to +${to}. It should arrive within a minute.` };
   });
 
   app.delete<{ Params: { kind: string } }>('/integrations/:kind', { preHandler: requirePermission('integrations.write') }, async (req) => {
