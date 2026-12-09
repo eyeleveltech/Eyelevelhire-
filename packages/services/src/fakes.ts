@@ -2,6 +2,7 @@
 // so every rule is checked without real keys or real emails.
 import type { Ai, AiResult, Calendar, Inbox, InboxMessage, Mailer, OrgProviders, OutgoingMail, ProviderFactory, SlotEvent, Voice, VoiceConversation, WhatsApp } from './providers.ts';
 import { AiAccountError } from './providers.ts';
+import { WhatsAppError } from './whatsapp.ts';
 
 export class FakeMailer implements Mailer {
   readonly sent: (OutgoingMail & { id: string })[] = [];
@@ -88,10 +89,16 @@ export class FakeWhatsApp implements WhatsApp {
   readonly language = 'en';
   readonly sent: { id: string; to: string; name: string; language: string; params: string[]; button?: string }[] = [];
   failNext = 0;
+  /** Templates as approved in WhatsApp Manager, when they have fewer values than the app sends: name -> count. */
+  readonly approvedParams = new Map<string, number>();
   async sendTemplate(to: string, name: string, language: string, params: string[], button?: string) {
     if (this.failNext > 0) {
       this.failNext--;
       throw new Error('fake WhatsApp failure');
+    }
+    const expected = this.approvedParams.get(name);
+    if (expected !== undefined && expected !== params.length) {
+      throw new WhatsAppError(132000, `Meta 132000: body: number of localizable_params (${params.length}) does not match the expected number of params (${expected})`);
     }
     const id = `wamid-${this.sent.length + 1}`;
     this.sent.push({ id, to, name, language, params, ...(button !== undefined ? { button } : {}) });

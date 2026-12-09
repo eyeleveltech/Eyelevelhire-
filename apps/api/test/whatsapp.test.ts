@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { waBring, waParam, waPhone } from '@eyelevel/core';
 import { applications, memberships, messages, openDatabase, positions, users, type Database } from '@eyelevel/db';
-import { MemoryStorage, createApplication, fakeProviders, fakeWorld, getSection, makeDeps, moveStage, putSection, rolesLine, type Deps, type FakeWorld } from '@eyelevel/services';
+import { MemoryStorage, createApplication, fakeProviders, fakeWorld, getSection, makeDeps, moveStage, putSection, rolesLine, sendWhatsApp, type Deps, type FakeWorld } from '@eyelevel/services';
 import { buildHandlers, startWorker, type RunningWorker } from '@eyelevel/worker';
 import { buildApp } from '../src/app.ts';
 import { loadEnv } from '../src/env.ts';
@@ -178,6 +178,37 @@ describe('Tara link on WhatsApp', () => {
     await drain();
     expect(world.whatsapp.to('919000000007').map((m) => m.name)).toEqual(['el_tara_link', 'el_tara_reminder']);
     expect((await waRows(id)).map((r) => r.templateKey).sort()).toEqual(['screening_link', 'screening_reminder']);
+  });
+});
+
+describe('a template in WhatsApp Manager that is an older version', () => {
+  it('still sends, without the newest values, when Meta has fewer {{ }} than the app sends', async () => {
+    // no job, so no new-lead alert to a team leader. el_interview_invite created before "Please bring: {{3}}" was added (Meta 132000: 3 sent, 2 expected)
+    world.whatsapp.approvedParams.set('el_interview_invite', 2);
+    try {
+      const id = await createApplication(database.db, sys(), { name: 'Anu Joseph', email: 'anu@example.com', phone: '98765 40001', roleApplied: '', positionId: null, source: 'manual' });
+      const r = await sendWhatsApp(deps, { orgId, applicationId: id, key: 'interview_invite', idempotencyKey: 'old-template-test', to: '98765 40001', group: 'booking', params: ['Anu', 'Graphic Designer', 'your CV and samples of your work'], button: 'abc123' });
+      expect(r).toBe('sent');
+      expect(world.whatsapp.to('919876540001').at(-1)).toMatchObject({ name: 'el_interview_invite', params: ['Anu', 'Graphic Designer'], button: 'abc123' });
+      const [row] = await waRows(id);
+      expect(row).toMatchObject({ status: 'sent', error: null });
+      expect(row!.subject).not.toContain('samples of your work'); // the log shows what the candidate actually got
+    } finally {
+      world.whatsapp.approvedParams.clear();
+    }
+  });
+
+  it('a template with more values than the app sends still fails, with the reason', async () => {
+    world.whatsapp.approvedParams.set('el_interview_invite', 4);
+    try {
+      const id = await createApplication(database.db, sys(), { name: 'Anu Varghese', email: 'anu.v@example.com', phone: '98765 40002', roleApplied: '', positionId: null, source: 'manual' });
+      const r = await sendWhatsApp(deps, { orgId, applicationId: id, key: 'interview_invite', idempotencyKey: 'old-template-test-2', to: '98765 40002', group: 'booking', params: ['Anu', 'Graphic Designer', 'your CV'], button: 'abc123' });
+      expect(r).toBe('failed');
+      const [row] = await waRows(id);
+      expect(row!.error).toContain('expected number of params (4)');
+    } finally {
+      world.whatsapp.approvedParams.clear();
+    }
   });
 });
 

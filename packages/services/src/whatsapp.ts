@@ -176,8 +176,21 @@ async function trySend(deps: Deps, input: WaSendInput): Promise<WaOutcome> {
   }
 
   try {
-    const r = await p.whatsapp.sendTemplate(to, t.name, p.whatsapp.language, params, button);
-    await db.update(messages).set({ status: 'sent', providerMessageId: r.id || null, sentAt: deps.now(), error: null }).where(eq(messages.id, id));
+    let sentParams = params;
+    let r: { id: string };
+    try {
+      r = await p.whatsapp.sendTemplate(to, t.name, p.whatsapp.language, params, button);
+    } catch (err) {
+      // The template in WhatsApp Manager is an older version with fewer values (e.g. created before "Please bring" was
+      // added). Values are only ever added at the end, so the message still goes out without the newest ones.
+      const fewer = olderTemplateParams(err);
+      if (fewer === null || fewer >= params.length) throw err;
+      sentParams = params.slice(0, fewer);
+      r = await p.whatsapp.sendTemplate(to, t.name, p.whatsapp.language, sentParams, button);
+      deps.log('whatsapp template is an older version', { template: t.name, expected: fewer, sent: params.length });
+    }
+    const sentSubject = sentParams === params ? base.subject : waPreview(input.key, sentParams, settings.company.companyName, deps.config.appUrl, button).slice(0, 1000);
+    await db.update(messages).set({ status: 'sent', providerMessageId: r.id || null, sentAt: deps.now(), error: null, subject: sentSubject }).where(eq(messages.id, id));
     return 'sent';
   } catch (err) {
     await db
@@ -186,6 +199,13 @@ async function trySend(deps: Deps, input: WaSendInput): Promise<WaOutcome> {
       .where(eq(messages.id, id));
     return 'failed';
   }
+}
+
+/** Meta 132000 "expected number of params (N)": how many values the approved template has, or null. */
+export function olderTemplateParams(err: unknown): number | null {
+  if (!(err instanceof WhatsAppError) || err.code !== 132000) return null;
+  const m = /expected number of params \((\d+)\)/i.exec(err.message);
+  return m ? Number(m[1]) : null;
 }
 
 /** Sent, or sent before: the person has the message. */
