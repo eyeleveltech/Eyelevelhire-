@@ -70,7 +70,10 @@ export class FakeAi implements Ai {
 export class FakeVoice implements Voice {
   readonly agentId = 'agent-test';
   readonly conversations = new Map<string, VoiceConversation>();
+  /** Set to make the next call links fail as ElevenLabs would (wrong key, agent deleted ...). */
+  signedUrlError: string | null = null;
   async signedUrl() {
+    if (this.signedUrlError) throw new Error(this.signedUrlError);
     return 'wss://example.test/signed';
   }
   readonly audio = new Map<string, Buffer>();

@@ -151,6 +151,16 @@ describe('candidate journey', () => {
     expect(await page('x'.repeat(24))).toEqual({ valid: false });
   });
 
+  it('when ElevenLabs refuses the call link, the candidate gets a plain message (not a server error)', async () => {
+    world.voice.signedUrlError = 'ElevenLabs 404 {"detail":{"status":"agent_not_found"}}';
+    try {
+      const r = await post(`/v1/c/${token}/screening/start`, { consent: true });
+      expect(r).toMatchObject({ ok: false, msg: expect.stringContaining('Tara is not available right now') });
+    } finally {
+      world.voice.signedUrlError = null;
+    }
+  });
+
   it('the conversation with Tara: consent, start, result', async () => {
     expect((await post(`/v1/c/${token}/screening/start`, { consent: false })).ok).toBe(false);
     const start = await post(`/v1/c/${token}/screening/start`, { consent: true });

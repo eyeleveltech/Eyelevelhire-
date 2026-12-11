@@ -356,6 +356,8 @@
   /* ================= Step 1: the conversation with Tara ================= */
   $('t-consent').onchange = () => { $('t-start').disabled = !$('t-consent').checked; };
   const showTalk = (which) => { $('t-ready').hidden = which !== 'ready'; $('t-live').hidden = which !== 'live'; $('t-wrap').hidden = which !== 'wrap'; };
+  const ua = navigator.userAgent || '';
+  const inApp = /WhatsApp/i.test(ua) ? 'WhatsApp' : /Instagram/i.test(ua) ? 'Instagram' : /FBAN|FBAV|FB_IAB/i.test(ua) ? 'Facebook' : /; wv\)/.test(ua) ? 'this app' : '';
   const tfail = (msg) => { $('t-err').textContent = msg; $('t-start').disabled = !$('t-consent').checked; $('t-start').textContent = 'Start conversation'; showTalk('ready'); };
   const setMode = (m) => {
     $('t-live').dataset.mode = m;
@@ -365,7 +367,11 @@
   $('t-start').onclick = async () => {
     $('t-err').textContent = ''; $('t-start').disabled = true; $('t-start').textContent = 'Connecting…';
     try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); }
-    catch (e) { return tfail('Your microphone is blocked. Allow the microphone for this page in your browser settings, then try again.'); }
+    catch (e) {
+      // WhatsApp, Instagram and Facebook open links in their own browser, which often has no microphone
+      if (inApp) return tfail('This page cannot use the microphone inside ' + inApp + '. Tap the ⋮ or ⋯ menu at the top and choose "Open in Chrome" (or "Open in Safari"), then press Start conversation there.');
+      return tfail('Your microphone is blocked. Allow the microphone for this page in your browser settings, then try again.');
+    }
     const d = await post(API + '/screening/start', { consent: $('t-consent').checked }).catch(() => null);
     if (!d || !d.ok) {
       if (d && (d.expired || d.done)) { await route(); return; }

@@ -55,7 +55,14 @@ export async function startScreening(deps: Deps, orgId: string, applicationId: s
   const p = await deps.providers(orgId);
   if (!p.voice) return { ok: false, msg: 'The conversation could not be started. Please try again in a minute.' };
 
-  const signedUrl = await p.voice.signedUrl();
+  let signedUrl: string;
+  try {
+    signedUrl = await p.voice.signedUrl();
+  } catch (err) {
+    // wrong key, agent deleted, out of credits ...: in the server log for the admin, a plain message for the candidate
+    deps.log('tara could not start', { applicationId, agentId: p.voice.agentId, error: String((err as Error).message ?? err).slice(0, 300) });
+    return { ok: false, msg: 'Tara is not available right now. Please try again in a few minutes. If it still does not work, reply to our message and we will help.' };
+  }
   const [s] = await deps.db
     .insert(screeningSessions)
     .values({ orgId, applicationId, consentAt: deps.now(), consentText: consentText(c.settings.company.companyName) })
