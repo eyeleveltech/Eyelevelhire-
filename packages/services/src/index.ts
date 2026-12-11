@@ -23,3 +23,4 @@ export * from './deps.ts';
 export * from './resend.ts';
 export * from './whatsapp.ts';
 export * from './duplicates.ts';
+export * from './jobs.ts';

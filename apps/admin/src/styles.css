@@ -686,6 +686,9 @@ dialog.modal[open] { animation: modal-in 0.2s var(--ease); }
 .list > li { padding: 12px 0; border-top: 1px solid var(--line); }
 .list > li:first-child { border-top: 0; padding-top: 0; }
 .list > li:last-child { padding-bottom: 0; }
+/* job form: fill from a job description */
+.ai-fill { display: flex; gap: 14px; align-items: center; padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: var(--r); background: var(--paper-2); }
+@media (max-width: 640px) { .ai-fill { flex-direction: column; align-items: stretch; } }
 /* the same person twice */
 .dup-banner { display: grid; gap: 8px; margin-bottom: 16px; }
 .dup-banner > .row { padding-left: 2px; }

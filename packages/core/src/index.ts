@@ -8,3 +8,4 @@ export * from './crypto.ts';
 export * from './permissions.ts';
 export * from './email.ts';
 export * from './whatsapp.ts';
+export * from './jobs.ts';

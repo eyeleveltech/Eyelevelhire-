@@ -133,10 +133,24 @@ export const positions = pgTable(
     screeningQuestion: text('screening_question').notNull().default(''),
     ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'set null' }), // default recruiter
     status: positionStatusEnum('status').notNull().default('open'),
+    // the careers page on the website (GET /v1/public/jobs), in the website's own shape
+    onWebsite: boolean('on_website').notNull().default(false),
+    slug: text('slug'), // /careers/<slug>; set when first shown on the website, then kept so links keep working
+    publishedAt: ts('published_at'), // first shown on the website: the "date posted"
+    department: text('department').notNull().default(''),
+    employmentType: text('employment_type').notNull().default(''), // e.g. "Full-time · Internship · On-site"
+    location: text('location').notNull().default(''),
+    experience: text('experience').notNull().default(''),
+    summary: text('summary').notNull().default(''), // one or two sentences for the list of openings
+    responsibilities: text('responsibilities').array().notNull().default(sql`'{}'::text[]`),
+    requirements: text('requirements').array().notNull().default(sql`'{}'::text[]`),
+    qualities: text('qualities').array().notNull().default(sql`'{}'::text[]`),
+    whatYouGet: text('what_you_get').array().notNull().default(sql`'{}'::text[]`),
+    benefits: text('benefits').array().notNull().default(sql`'{}'::text[]`),
     createdAt: created(),
     updatedAt: updated(),
   },
-  (t) => [uniqueIndex('positions_org_title').on(t.orgId, t.title)],
+  (t) => [uniqueIndex('positions_org_title').on(t.orgId, t.title), uniqueIndex('positions_org_slug').on(t.orgId, t.slug)],
 );
 
 /** "Role applied contains <keyword>" -> recruiter. The fallback rule has keyword = '' and is_fallback = true. */

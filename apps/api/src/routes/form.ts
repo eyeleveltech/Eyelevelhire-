@@ -6,9 +6,11 @@ import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { eq } from 'drizzle-orm';
 import { organizations } from '@eyelevel/db';
-import { looksLikeCv, receiveWebsiteApplication, websiteFormPayload, type UploadedFile } from '@eyelevel/services';
+import { looksLikeCv, publicJobs, receiveWebsiteApplication, websiteFormPayload, type UploadedFile } from '@eyelevel/services';
 
 export const FORM_PATH = '/v1/hooks/apply';
+/** The careers page of the website reads the open jobs from here (Jobs page: "Show on the website"). */
+export const JOBS_PATH = '/v1/public/jobs';
 
 const sameSecret = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -36,6 +38,19 @@ export async function formRoutes(app: FastifyInstance) {
     }
   };
   const refuse = (reply: FastifyReply, code: number, message: string) => reply.code(code).send({ ok: false, message });
+
+  // Public: the same job posts anyone can read on the careers page. Any site may read them (the website at build time
+  // and in the browser); a minute of caching keeps a busy careers page from reaching the database on every view.
+  app.get(JOBS_PATH, { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
+    reply.header('Access-Control-Allow-Origin', '*');
+    reply.header('Cache-Control', 'public, max-age=60');
+    const id = await org();
+    if (!id) {
+      req.log.error({ slug: app.env.FORM_ORG_SLUG }, 'public jobs: company not found');
+      return { openPositions: [], jobListings: {} };
+    }
+    return publicJobs(app.db, id);
+  });
 
   app.options(FORM_PATH, async (req, reply) => {
     allowCors(req, reply);

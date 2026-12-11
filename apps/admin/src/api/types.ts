@@ -330,9 +330,29 @@ export interface Position {
   screeningQuestion: string;
   ownerUserId: string | null;
   status: PositionStatus;
+  /** The website's careers page */
+  onWebsite: boolean;
+  slug: string | null;
+  publishedAt: Iso | null;
+  department: string;
+  employmentType: string;
+  location: string;
+  experience: string;
+  summary: string;
+  responsibilities: string[];
+  requirements: string[];
+  qualities: string[];
+  whatYouGet: string[];
+  benefits: string[];
   createdAt: Iso;
   updatedAt: Iso;
 }
+
+/** What the AI read from a pasted job description (POST /positions/ai-draft). */
+export type JobDraft = Pick<
+  Position,
+  'title' | 'department' | 'employmentType' | 'location' | 'experience' | 'summary' | 'responsibilities' | 'requirements' | 'qualities' | 'whatYouGet' | 'benefits' | 'description' | 'mustHaves' | 'matchKeywords' | 'screeningQuestion'
+>;
 
 export interface Member {
   id: string; // membership id
@@ -367,6 +387,7 @@ export interface CompanySettings {
   senderName: string;
   senderEmail: string;
   replyContactEmail: string;
+  aboutForJobs: string;
 }
 export interface SchedulingSettings {
   seatsPerSlot: number;

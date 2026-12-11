@@ -18,6 +18,8 @@ export const companySchema = z.object({
   senderName: z.string().max(120),
   senderEmail: z.string().email().or(z.literal('')),
   replyContactEmail: z.string().email().or(z.literal('')),
+  /** "About the company" on every job page of the website. */
+  aboutForJobs: z.string().max(3000),
 });
 export type CompanySettings = z.infer<typeof companySchema>;
 
@@ -113,6 +115,8 @@ export function defaultSettings(): OrgSettings {
       senderName: 'EyeLevel Growth Studio HR',
       senderEmail: 'hr@eyelevelstudio.in',
       replyContactEmail: 'hr@eyelevelstudio.in',
+      aboutForJobs:
+        "EyeLevel was not built by an agency chasing clients. It was built by a marketing head who spent 15 years hiring agencies, and knowing exactly what they failed to deliver.\n\nWe're not your agency. We're your extended marketing team: one studio, full stack, zero handoffs, working across sports, healthcare, real estate, IT/SaaS, and automotive brands in Chennai and beyond.",
     },
     scheduling: {
       seatsPerSlot: 10,

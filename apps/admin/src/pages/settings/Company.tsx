@@ -45,6 +45,19 @@ export function CompanySettingsPage() {
               {text('termsUrl', 'Terms', { type: 'url' })}
             </div>
           </Panel>
+          <Panel title="Job pages on the website" desc="Shown as “About the company” on every job switched on for the careers page.">
+            {d && (
+              <TextArea
+                label="About the company"
+                rows={5}
+                value={d.aboutForJobs}
+                onChange={(e) => form.set('aboutForJobs', e.target.value)}
+                disabled={ro}
+                error={form.field('aboutForJobs')}
+                maxLength={3000}
+              />
+            )}
+          </Panel>
           <Panel title="Sender" desc="How emails appear in the candidate's inbox. They are sent from the connected Google account.">
             <div className="form-grid">
               {text('senderName', 'Sender name', { hint: 'e.g. EyeLevel Growth Studio HR' })}

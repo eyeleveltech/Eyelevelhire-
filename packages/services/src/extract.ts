@@ -83,7 +83,19 @@ export async function openRolesText(db: DbOrTx, orgId: string): Promise<string> 
     .orderBy(positions.title);
   if (!open.length) return '(no open roles listed)';
   return open
-    .map((p) => [`### ${p.title}`, p.mustHaves ? `Must-have: ${p.mustHaves}` : 'Must-have: none', p.description].filter(Boolean).join('\n'))
+    .map((p) =>
+      [
+        `### ${p.title}`,
+        p.mustHaves ? `Must-have: ${p.mustHaves}` : 'Must-have: none',
+        p.experience && `Experience: ${p.experience}`,
+        p.description,
+        // the job post's own lists, so the score follows what the job actually asks for
+        p.requirements.length && `Requirements:\n${p.requirements.map((x) => `- ${x}`).join('\n')}`,
+        p.responsibilities.length && `Responsibilities:\n${p.responsibilities.map((x) => `- ${x}`).join('\n')}`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    )
     .join('\n\n');
 }
 
