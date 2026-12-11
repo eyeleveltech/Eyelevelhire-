@@ -104,6 +104,7 @@
   input:focus { outline:none; border-color:var(--forest); box-shadow:0 0 0 3px rgba(22,48,39,.14); }
   input[aria-invalid="true"] { border-color:#b3391f; }
   .err { font-size:13px; color:#b3391f; margin-top:5px; min-height:0; }
+  .err-detail { font-size:11px; color:#7a6a64; margin-top:4px; word-break:break-word; }
   .btn { background:var(--forest); color:#fff; border:0; border-radius:8px; padding:14px 24px; font-weight:600; cursor:pointer; margin-top:20px; }
   .btn:hover { background:var(--forest-deep); }
   .btn:disabled { opacity:.6; cursor:wait; }
@@ -358,7 +359,10 @@
   const showTalk = (which) => { $('t-ready').hidden = which !== 'ready'; $('t-live').hidden = which !== 'live'; $('t-wrap').hidden = which !== 'wrap'; };
   const ua = navigator.userAgent || '';
   const inApp = /WhatsApp/i.test(ua) ? 'WhatsApp' : /Instagram/i.test(ua) ? 'Instagram' : /FBAN|FBAV|FB_IAB/i.test(ua) ? 'Facebook' : /; wv\)/.test(ua) ? 'this app' : '';
-  const tfail = (msg) => { $('t-err').textContent = msg; $('t-start').disabled = !$('t-consent').checked; $('t-start').textContent = 'Start conversation'; showTalk('ready'); };
+  const tfail = (msg, detail) => {
+    $('t-err').textContent = msg;
+    if (detail) { const d = document.createElement('div'); d.className = 'err-detail'; d.textContent = 'Reason: ' + detail; $('t-err').appendChild(d); } $('t-start').disabled = !$('t-consent').checked; $('t-start').textContent = 'Start conversation'; showTalk('ready');
+  };
   const setMode = (m) => {
     $('t-live').dataset.mode = m;
     $('t-state').textContent = m === 'speaking' ? 'Tara is speaking' : 'Listening to you';
@@ -390,7 +394,13 @@
       showTalk('live'); setMode('listening'); startedAt = Date.now();
       clearInterval(clock);
       clock = setInterval(() => { const s = Math.floor((Date.now() - startedAt) / 1000); $('t-clock').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 500);
-    } catch (e) { console.error(e); tfail('The conversation could not be started. Check your connection and try again.'); }
+    } catch (e) {
+      // ElevenLabs' own reason (e.g. a setting on the agent), shown small and sent to the server log for the admin
+      console.error(e);
+      const why = String((e && (e.message || e.reason)) || e || '').slice(0, 300);
+      post(API + '/screening/error', { message: why, ua: navigator.userAgent.slice(0, 200) }).catch(() => {});
+      tfail('The conversation could not be started. Check your connection and try again.', why);
+    }
   };
   $('t-end').onclick = () => { if (conv) conv.endSession(); };
 

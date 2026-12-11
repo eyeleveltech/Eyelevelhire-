@@ -56,6 +56,15 @@ export async function candidateRoutes(app: FastifyInstance) {
     return startScreening(deps, r.orgId, r.applicationId, body.consent);
   });
 
+  // The browser could not open the call (ElevenLabs closed it, network ...): its reason goes to the server log
+  app.post('/c/:token/screening/error', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const r = await resolve(req.params);
+    if (!r) return reply.code(404).send({ ok: false });
+    const body = z.object({ message: z.string().max(300).default(''), ua: z.string().max(200).default('') }).parse(req.body);
+    deps.log('tara call failed in the browser', { applicationId: r.applicationId, reason: body.message, browser: body.ua });
+    return { ok: true };
+  });
+
   app.post('/c/:token/screening/finish', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
     const r = await resolve(req.params);
     if (!r) return reply.code(404).send({ ok: false, msg: 'This link is not valid.' });

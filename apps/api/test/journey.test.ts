@@ -161,6 +161,11 @@ describe('candidate journey', () => {
     }
   });
 
+  it('a call the browser could not open is reported to the server log', async () => {
+    expect(await post(`/v1/c/${token}/screening/error`, { message: 'Missing required dynamic variables', ua: 'test' })).toEqual({ ok: true });
+    expect((await app.inject({ method: 'POST', url: `/v1/c/${'x'.repeat(24)}/screening/error`, payload: { message: 'x' } })).statusCode).toBe(404);
+  });
+
   it('the conversation with Tara: consent, start, result', async () => {
     expect((await post(`/v1/c/${token}/screening/start`, { consent: false })).ok).toBe(false);
     const start = await post(`/v1/c/${token}/screening/start`, { consent: true });
