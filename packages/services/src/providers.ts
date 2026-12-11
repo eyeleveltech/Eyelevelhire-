@@ -93,6 +93,8 @@ export interface VoiceConversation {
 export interface Voice {
   agentId: string;
   signedUrl(): Promise<string>;
+  /** Opens a real call and ends it as soon as ElevenLabs accepts it; throws ElevenLabs' reason when it refuses. */
+  testCall(variables: Record<string, string>): Promise<void>;
   getConversation(id: string): Promise<VoiceConversation>;
   /** The call's recording, or null when ElevenLabs has none (not kept, or deleted). */
   getAudio(id: string): Promise<{ data: Buffer; contentType: string } | null>;

@@ -76,6 +76,14 @@ export class FakeVoice implements Voice {
     if (this.signedUrlError) throw new Error(this.signedUrlError);
     return 'wss://example.test/signed';
   }
+  /** Set to make test calls refused, as ElevenLabs does when the agent is not available. */
+  callError: string | null = null;
+  readonly testCalls: Record<string, string>[] = [];
+  async testCall(variables: Record<string, string>) {
+    await this.signedUrl();
+    if (this.callError) throw new Error(`ElevenLabs refused the call: ${this.callError}`);
+    this.testCalls.push(variables);
+  }
   readonly audio = new Map<string, Buffer>();
   async getConversation(id: string) {
     const c = this.conversations.get(id);

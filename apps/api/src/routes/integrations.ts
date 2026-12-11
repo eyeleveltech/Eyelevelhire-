@@ -25,6 +25,18 @@ import { badRequest, notFound } from '../errors.ts';
 const STATE_COOKIE = 'el_google_state';
 const kindParam = z.object({ kind: z.enum(['google', 'anthropic', 'elevenlabs', 'whatsapp']) });
 
+/** Every variable Tara's script may use (see startScreening), with sample values; not tied to a candidate. */
+const TEST_CALL_VARIABLES: Record<string, string> = {
+  candidate_name: 'Test Candidate',
+  first_name: 'Test',
+  role: 'Test role',
+  applied_date: 'today',
+  exp_hint: 'Do you have any work or internship experience in this area?',
+  role_question: 'Tell me about yourself.',
+  role_brief: '',
+  booking_code: 'connection-test',
+};
+
 export async function integrationRoutes(app: FastifyInstance) {
   const deps = app.deps;
   const db = app.db;
@@ -216,8 +228,9 @@ export async function integrationRoutes(app: FastifyInstance) {
         return { ok: true, message: `Connected to ${await p.whatsapp.check()}.` };
       }
       if (!p.voice) return { ok: false, message: 'No ElevenLabs key saved.' };
-      await p.voice.signedUrl();
-      return { ok: true, message: 'The key and the agent work.' };
+      // a real call, ended at once: a call link alone does not show that ElevenLabs will accept the call
+      await p.voice.testCall(TEST_CALL_VARIABLES);
+      return { ok: true, message: 'The key works and Tara accepted a test call (ended at once).' };
     } catch (err) {
       return { ok: false, message: (err as Error).message.slice(0, 400) };
     }

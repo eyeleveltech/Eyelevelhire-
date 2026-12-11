@@ -290,3 +290,20 @@ describe('Settings > Integrations: WhatsApp', () => {
     }
   });
 });
+
+describe('Settings > Integrations: ElevenLabs test', () => {
+  const call = (url: string) => app.inject({ method: 'POST', url: `/v1${url}`, headers: { origin: ORIGIN, cookie } });
+
+  it('opens a real test call with every variable Tara uses, and reports when ElevenLabs refuses it', async () => {
+    const ok = (await call('/integrations/elevenlabs/test')).json();
+    expect(ok).toMatchObject({ ok: true, message: expect.stringContaining('accepted a test call') });
+    expect(Object.keys(world.voice.testCalls.at(-1)!).sort()).toEqual(['applied_date', 'booking_code', 'candidate_name', 'exp_hint', 'first_name', 'role', 'role_brief', 'role_question']);
+    world.voice.callError = 'The AI agent you are trying to reach is not available.';
+    try {
+      const refused = (await call('/integrations/elevenlabs/test')).json();
+      expect(refused).toEqual({ ok: false, message: 'ElevenLabs refused the call: The AI agent you are trying to reach is not available.' });
+    } finally {
+      world.voice.callError = null;
+    }
+  });
+});

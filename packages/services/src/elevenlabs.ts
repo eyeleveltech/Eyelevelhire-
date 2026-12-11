@@ -23,6 +23,40 @@ export class ElevenLabsVoice implements Voice {
     return j.signed_url;
   }
 
+  async testCall(variables: Record<string, string>): Promise<void> {
+    const url = await this.signedUrl();
+    const WS = (globalThis as { WebSocket?: typeof WebSocket }).WebSocket;
+    if (!WS) throw new Error('This server cannot open a test call (Node 22 or newer is needed). The call link itself works.');
+    await new Promise<void>((resolve, reject) => {
+      const ws = new WS(url);
+      let accepted = false;
+      const timer = setTimeout(() => {
+        ws.close();
+        reject(new Error('ElevenLabs did not answer within 15 seconds.'));
+      }, 15_000);
+      ws.addEventListener('open', () => ws.send(JSON.stringify({ type: 'conversation_initiation_client_data', dynamic_variables: variables })));
+      ws.addEventListener('message', (e) => {
+        try {
+          if (JSON.parse(String(e.data)).type === 'conversation_initiation_metadata') {
+            accepted = true;
+            clearTimeout(timer);
+            ws.close(1000);
+            resolve();
+          }
+        } catch {
+          /* audio or other frames */
+        }
+      });
+      ws.addEventListener('close', (e) => {
+        clearTimeout(timer);
+        if (!accepted) reject(new Error(`ElevenLabs refused the call: ${e.reason || `connection closed (code ${e.code})`}`));
+      });
+      ws.addEventListener('error', () => {
+        /* followed by close, which carries the reason */
+      });
+    });
+  }
+
   async getConversation(id: string): Promise<VoiceConversation> {
     return parseConversation(await this.api<RawConversation>(`/v1/convai/conversations/${encodeURIComponent(id)}`));
   }
